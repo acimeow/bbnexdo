@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { MascotId, SchedulePoint, getMascotName, MascotActivity } from '../data/schedules';
-import { calculateGiftPoints } from '../data/mascots';
+import { calculateGiftPoints, GiftPreference } from '../data/mascots';
 import { MapId } from '../data/maps';
+import { GiftSystem, GiftResult } from '../systems/GiftSystem';
+import { FriendshipSystem } from '../systems/FriendshipSystem';
 
 /**
  * AI state for mascot behavior
@@ -11,6 +13,7 @@ export enum MascotState {
   WALKING = 'WALKING',
   TALKING = 'TALKING',
   FOLLOWING = 'FOLLOWING',
+  RECEIVING_GIFT = 'RECEIVING_GIFT',
 }
 
 /**
@@ -112,6 +115,10 @@ export class Mascot extends Phaser.GameObjects.Sprite {
         break;
       case MascotState.TALKING:
         // No movement during talking
+        this.body.setVelocity(0, 0);
+        break;
+      case MascotState.RECEIVING_GIFT:
+        // No movement during gift reaction
         this.body.setVelocity(0, 0);
         break;
     }
@@ -280,12 +287,95 @@ export class Mascot extends Phaser.GameObjects.Sprite {
 
   /**
    * Receive a gift from the player
+   * Uses GiftSystem for full gift logic including inventory consumption
    */
-  public receiveGift(itemId: string): number {
-    // Calculate friendship points based on gift preference
+  public receiveGift(itemId: string): GiftResult {
+    const giftSystem = GiftSystem.getInstance();
+    const result = giftSystem.giveGift(this.mascotId, itemId);
+
+    if (result.success) {
+      // Set state to receiving gift
+      this.setMascotState(MascotState.RECEIVING_GIFT);
+
+      // Play reaction animation based on preference
+      this.playGiftReaction(result.preference);
+
+      // Sync local friendship data with FriendshipSystem
+      const friendshipSystem = FriendshipSystem.getInstance();
+      this._friendshipLevel = friendshipSystem.getLevel(this.mascotId);
+      this._friendshipPoints = friendshipSystem.getPoints(this.mascotId);
+
+      // Emit event with response for dialogue
+      this.scene.events.emit('mascotGiftResponse', {
+        mascotId: this.mascotId,
+        result,
+      });
+
+      // Return to idle after animation
+      this.scene.time.delayedCall(2000, () => {
+        if (this._state === MascotState.RECEIVING_GIFT) {
+          this.setMascotState(this._isFollowing ? MascotState.FOLLOWING : MascotState.IDLE);
+        }
+      });
+    } else {
+      // Emit event for response even on failure (already gifted, no item, etc.)
+      this.scene.events.emit('mascotGiftResponse', {
+        mascotId: this.mascotId,
+        result,
+      });
+    }
+
+    return result;
+  }
+
+  /**
+   * Legacy receive gift method for backwards compatibility
+   */
+  public receiveGiftLegacy(itemId: string): number {
     const points = calculateGiftPoints(this.mascotId, itemId);
     this.addFriendshipPoints(points);
     return points;
+  }
+
+  /**
+   * Play reaction animation based on gift preference
+   */
+  private playGiftReaction(preference: GiftPreference): void {
+    // Emit reaction event for UI to show emote
+    const emoteMap: Record<GiftPreference, string> = {
+      [GiftPreference.LOVED]: 'love',
+      [GiftPreference.LIKED]: 'happy',
+      [GiftPreference.NEUTRAL]: 'neutral',
+      [GiftPreference.DISLIKED]: 'sad',
+      [GiftPreference.HATED]: 'angry',
+    };
+
+    this.scene.events.emit('mascotEmote', {
+      mascotId: this.mascotId,
+      emote: emoteMap[preference],
+      x: this.x,
+      y: this.y - 40, // Above mascot's head
+    });
+
+    // Simple bounce animation for positive reactions
+    if (preference === GiftPreference.LOVED || preference === GiftPreference.LIKED) {
+      this.scene.tweens.add({
+        targets: this,
+        y: this.y - 10,
+        duration: 150,
+        yoyo: true,
+        repeat: 1,
+        ease: 'Sine.easeOut',
+      });
+    }
+  }
+
+  /**
+   * Check if this mascot can receive a gift today
+   */
+  public canReceiveGift(): boolean {
+    const giftSystem = GiftSystem.getInstance();
+    return giftSystem.canGiveGift(this.mascotId);
   }
 
   /**

@@ -217,17 +217,17 @@ describe('Mascot Entity', () => {
   });
 
   describe('Friendship System', () => {
-    it('should receive gift and gain friendship points', () => {
-      const points = mascot.receiveGift('carrot');
+    it('should receive gift and gain friendship points (legacy)', () => {
+      const points = mascot.receiveGiftLegacy('carrot');
       expect(points).toBeGreaterThanOrEqual(10);
       expect(points).toBeLessThanOrEqual(50);
       expect(mascot.getFriendshipPoints()).toBe(points);
     });
 
     it('should level up friendship', () => {
-      // Give enough gifts to level up
+      // Give enough gifts to level up using legacy method
       for (let i = 0; i < 3; i++) {
-        mascot.receiveGift('carrot');
+        mascot.receiveGiftLegacy('carrot');
       }
       // Should have gained at least 30 points, might level up
       expect(mascot.getFriendshipPoints()).toBeGreaterThanOrEqual(30);
@@ -238,7 +238,7 @@ describe('Mascot Entity', () => {
 
       // Manually set points to trigger level up
       mascot.setFriendshipPoints(99);
-      mascot.receiveGift('carrot'); // This should level up to 2
+      mascot.receiveGiftLegacy('carrot'); // This should level up to 2
 
       // Check if event was emitted (depending on gift points)
       if (mascot.getFriendshipLevel() > 1) {

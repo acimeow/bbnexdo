@@ -8,6 +8,8 @@ import {
   selectDialogue,
   getTimeOfDay,
 } from '../data/dialogue';
+import { FriendshipSystem } from './FriendshipSystem';
+import { EventBus, GameEvent } from './EventBus';
 
 /**
  * Dialogue System - Singleton manager for NPC dialogues
@@ -67,6 +69,22 @@ export class DialogueSystem extends Phaser.Events.EventEmitter {
     if (isFirstMeeting && dialogue.setFlag) {
       this.firstMeetingFlags.add(mascotId);
     }
+
+    // Award friendship points for talking (first time each day = +10 points)
+    const friendshipSystem = FriendshipSystem.getInstance();
+    const eventBus = EventBus.getInstance();
+    const isFirstTimeToday = !friendshipSystem.hasTalkedToday(mascotId);
+    const pointsAwarded = friendshipSystem.recordTalk(mascotId);
+
+    // Emit dialogue started event
+    eventBus.publish(GameEvent.DIALOGUE_STARTED, { mascotId });
+
+    // Emit talked to mascot event
+    eventBus.emitTalkedToMascot({
+      mascotId,
+      isFirstTimeToday,
+      pointsAwarded,
+    });
 
     // Set current dialogue
     this.currentDialogue = dialogue;
@@ -159,6 +177,8 @@ export class DialogueSystem extends Phaser.Events.EventEmitter {
   public endDialogue(): void {
     if (!this.currentDialogue) return;
 
+    const mascotId = this.currentDialogue.mascotId;
+
     // Set story flag if defined
     if (this.currentDialogue.setFlag) {
       this.setStoryFlag(this.currentDialogue.setFlag);
@@ -170,6 +190,10 @@ export class DialogueSystem extends Phaser.Events.EventEmitter {
 
     // Emit end event
     this.emit('dialogueEnd');
+
+    // Emit to global event bus
+    const eventBus = EventBus.getInstance();
+    eventBus.publish(GameEvent.DIALOGUE_ENDED, { mascotId });
   }
 
   /**

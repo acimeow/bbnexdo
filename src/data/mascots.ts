@@ -177,6 +177,13 @@ export function getAllMascotIds(): MascotId[] {
 }
 
 /**
+ * Get all mascot data
+ */
+export function getAllMascots(): MascotData[] {
+  return Object.values(MASCOTS);
+}
+
+/**
  * Get mascot display name
  */
 export function getMascotName(mascotId: MascotId): string {

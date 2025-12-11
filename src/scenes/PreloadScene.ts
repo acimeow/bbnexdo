@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_SETTINGS } from '../config';
 import { getAllMascotIds, getMascotColor } from '../data/schedules';
-import { getMascotData } from '../data/mascots';
+import { getMascotData, getAllMascots } from '../data/mascots';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
