@@ -9,8 +9,14 @@ import { FarmingSystem } from '../systems/FarmingSystem';
 import { ShippingBin } from '../entities/ShippingBin';
 import { ShippingUI } from '../ui/ShippingUI';
 import { DaySummaryUI } from '../ui/DaySummaryUI';
+import { FastTravelUI } from '../ui/FastTravelUI';
+import { RegionLockUI } from '../ui/RegionLockUI';
 import { TOOL_IDS } from '../data/items';
 import { SEED_IDS } from '../data/crops';
+import { MapManager } from '../systems/MapManager';
+import { TransitionZone } from '../entities/TransitionZone';
+import { MapId, SpawnPointId, MapData, ObstaclePattern } from '../data/maps';
+import { TransitionEffect } from '../data/regionConnections';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -21,29 +27,45 @@ export class GameScene extends Phaser.Scene {
   private timeSystem!: TimeSystem;
   private playerStats!: PlayerStats;
   private toolSystem!: ToolSystem;
-  private farmingSystem!: FarmingSystem;
-  private shippingBin!: ShippingBin;
+  private farmingSystem?: FarmingSystem; // Optional - not all maps have farms
+  private shippingBin?: ShippingBin; // Optional - not all maps have shipping bins
   private shippingUI!: ShippingUI;
   private daySummaryUI!: DaySummaryUI;
+  private fastTravelUI!: FastTravelUI;
+  private regionLockUI!: RegionLockUI;
   private interactionPrompt?: Phaser.GameObjects.Text;
+
+  // Map management
+  private mapManager!: MapManager;
+  private currentMapId!: MapId;
+  private transitionZones: TransitionZone[] = [];
+  private isTransitioning: boolean = false;
+  private playerCollider?: Phaser.Physics.Arcade.Collider; // Track collider to destroy on map change
 
   constructor() {
     super({ key: GAME_SETTINGS.SCENE_KEYS.GAME });
   }
 
   create(): void {
-    // Initialize game systems
+    console.log('🎮 === GAME CONTROLS === 🎮');
+    console.log('Movement: WASD or Arrow Keys (NOT mouse!)');
+    console.log('Use Tool: SPACE');
+    console.log('Interact: E');
+    console.log('Fast Travel: M');
+    console.log('========================');
+
+    // Initialize MapManager singleton
+    this.mapManager = MapManager.getInstance();
+
+    // Determine initial map (from scene data or default to VILLAGE)
+    const sceneData = this.scene.settings.data as any;
+    const mapId = sceneData?.mapId || MapId.VILLAGE;
+    const spawnId = sceneData?.spawnId || SpawnPointId.DEFAULT;
+
+    // Initialize game systems BEFORE loading map
     this.timeSystem = new TimeSystem(this);
     this.playerStats = new PlayerStats(100, 500);
     this.toolSystem = new ToolSystem(this, this.playerStats);
-
-    // Initialize farming system with 8x8 farmable area
-    // Position it in the bottom-left area of the map (starting at tile 2,12)
-    this.farmingSystem = new FarmingSystem(
-      this,
-      { startX: 2, startY: 12, width: 8, height: 8 },
-      GAME_SETTINGS.MAP.TILE_SIZE
-    );
 
     // Start the time system
     this.timeSystem.start();
@@ -55,22 +77,8 @@ export class GameScene extends Phaser.Scene {
     this.inputManager = InputManager.getInstance();
     this.inputManager.initialize(this);
 
-    // Create the tilemap from programmatically generated data
-    this.createTilemap();
-
-    // Create shipping bin near farmable area (tile 11, 14)
-    const binTileX = 11;
-    const binTileY = 14;
-    const binX = binTileX * GAME_SETTINGS.MAP.TILE_SIZE + GAME_SETTINGS.MAP.TILE_SIZE / 2;
-    const binY = binTileY * GAME_SETTINGS.MAP.TILE_SIZE + GAME_SETTINGS.MAP.TILE_SIZE / 2;
-    this.shippingBin = new ShippingBin(this, binX, binY, binTileX, binTileY);
-
-    // Create UIs
-    this.shippingUI = new ShippingUI(this, this.shippingBin);
-    this.daySummaryUI = new DaySummaryUI(this);
-
-    // Create interaction prompt
-    this.interactionPrompt = this.add.text(0, 0, 'Press E to ship', {
+    // Create interaction prompt (used for shipping bins and transitions)
+    this.interactionPrompt = this.add.text(0, 0, 'Press E', {
       fontSize: '14px',
       color: '#ffffff',
       backgroundColor: '#000000',
@@ -81,33 +89,23 @@ export class GameScene extends Phaser.Scene {
     this.interactionPrompt.setScrollFactor(0);
     this.interactionPrompt.setVisible(false);
 
-    // Create player at spawn point
-    const spawnX = GAME_SETTINGS.MAP.SPAWN_X * GAME_SETTINGS.MAP.TILE_SIZE;
-    const spawnY = GAME_SETTINGS.MAP.SPAWN_Y * GAME_SETTINGS.MAP.TILE_SIZE;
-    this.player = new Player(this, spawnX, spawnY);
+    // Load initial region (creates map, player, farming system, etc.)
+    this.loadRegion(mapId, spawnId);
 
-    // Connect tool system to player
+    // Connect player to tool system
     this.player.setToolSystem(this.toolSystem);
 
-    // Equip hoe as starting tool (for testing)
+    // Equip hoe as starting tool
     this.toolSystem.equipTool(TOOL_IDS.HOE);
 
     // Set up tool system event listeners
     this.setupToolSystemEvents();
 
-    // Set up collision between player and obstacles layer
-    this.physics.add.collider(this.player as any, this.obstaclesLayer);
-
-    // Set up camera to follow player
-    const mapWidth = GAME_SETTINGS.MAP.WIDTH * GAME_SETTINGS.MAP.TILE_SIZE;
-    const mapHeight = GAME_SETTINGS.MAP.HEIGHT * GAME_SETTINGS.MAP.TILE_SIZE;
-
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-    this.cameras.main.setBounds(0, 0, mapWidth, mapHeight);
-    this.physics.world.setBounds(0, 0, mapWidth, mapHeight);
-
-    // Add entrance fade effect
-    this.cameras.main.fadeIn(500, 0, 0, 0);
+    // Create UIs
+    this.shippingUI = new ShippingUI(this, this.shippingBin!);
+    this.daySummaryUI = new DaySummaryUI(this);
+    this.fastTravelUI = new FastTravelUI(this, this.mapManager);
+    this.regionLockUI = new RegionLockUI(this);
 
     // Launch UI scene as overlay
     this.scene.launch(GAME_SETTINGS.SCENE_KEYS.UI, {
@@ -115,15 +113,37 @@ export class GameScene extends Phaser.Scene {
       playerStats: this.playerStats,
     });
 
-    // Add ESC key to return to menu
+    // Keyboard bindings
+    this.input.keyboard!.on('keydown-M', () => {
+      if (!this.isTransitioning) {
+        this.fastTravelUI.toggle();
+      }
+    });
+
     this.input.keyboard!.on('keydown-ESC', () => {
       this.returnToMenu();
+    });
+
+    // Listen for fast travel requests
+    this.events.on('requestFastTravel', (targetMapId: MapId) => {
+      console.log(`🚀 Fast travel requested to ${targetMapId}`);
+      // Skip connection check for fast travel (bypasses physical connections)
+      this.transitionToMap(targetMapId, SpawnPointId.DEFAULT, true);
+    });
+
+    // Listen for region lock events from fast travel UI
+    this.events.on('showRegionLock', (regionName: string, requirement: any) => {
+      console.log(`🔒 Showing region lock UI for: ${regionName}`);
+      this.regionLockUI.show(regionName, requirement);
     });
   }
 
   update(): void {
     // Get movement input from InputManager
     const input = this.inputManager.getMovementInput();
+
+    // Check input states ONCE at the start of the frame
+    const interactionPressed = this.inputManager.isInteractionPressed();
 
     // Calculate velocity based on input and player speed
     const speed = this.player.getSpeed();
@@ -144,12 +164,12 @@ export class GameScene extends Phaser.Scene {
       this.handleToolbarSelection(toolbarIndex);
     }
 
-    // Check for interaction key (E)
-    if (this.inputManager.isInteractionPressed()) {
+    // Check for interaction key (E) - use the stored value
+    if (interactionPressed) {
       // Check if near shipping bin
-      if (this.shippingBin.isPlayerNear(this.player.x, this.player.y)) {
+      if (this.shippingBin && this.shippingBin.isPlayerNear(this.player.x, this.player.y)) {
         this.shippingUI.toggle();
-      } else {
+      } else if (this.farmingSystem) {
         // Test planting functionality
         const direction = this.player.getDirection();
         const targetTile = this.toolSystem.getTargetTile(
@@ -179,8 +199,566 @@ export class GameScene extends Phaser.Scene {
       console.log('Inventory toggled');
     }
 
+    // Check transition zones if not transitioning (pass the stored interaction state)
+    if (!this.isTransitioning) {
+      this.checkTransitionZones(interactionPressed);
+    }
+
+    // Update transition zone proximity prompts
+    this.transitionZones.forEach(zone => {
+      zone.updateProximity(this.player.x, this.player.y);
+    });
+
     // Update interaction prompt
     this.updateInteractionPrompt();
+  }
+
+  /**
+   * Load a region/map
+   */
+  private loadRegion(mapId: MapId, spawnId?: SpawnPointId): void {
+    // Get map data
+    const mapData = this.mapManager.getMapData(mapId);
+    if (!mapData) {
+      console.error(`Map ${mapId} not found!`);
+      return;
+    }
+
+    // Store current map
+    this.currentMapId = mapId;
+    this.mapManager.setCurrentMap(mapId);
+
+    // Create tilemap from map data
+    this.createTilemapFromData(mapData);
+
+    // Create transition zones
+    this.createTransitionZones(mapData);
+
+    // Create farmable areas (if any)
+    this.createFarmableAreas(mapData);
+
+    // Create special objects (shipping bins, etc.)
+    this.createSpecialObjects(mapData);
+
+    // Create or position player
+    if (!this.player) {
+      // First time - create player
+      const spawnPoint = this.mapManager.getSpawnPoint(mapId, spawnId);
+      if (!spawnPoint) {
+        console.error(`Spawn point not found for map ${mapId}`);
+        return;
+      }
+
+      const spawnX = spawnPoint.x * mapData.tileSize;
+      const spawnY = spawnPoint.y * mapData.tileSize;
+
+      console.log(`Creating player at spawn (${spawnPoint.x}, ${spawnPoint.y}) = world (${spawnX}, ${spawnY})`);
+
+      this.player = new Player(this, spawnX, spawnY);
+
+      // CRITICAL: Set player depth above tilemap layers
+      this.player.setDepth(10);
+
+      console.log(`✅ Player created! Texture: ${this.player.texture.key}, Visible: ${this.player.visible}, Active: ${this.player.active}, Depth: ${this.player.depth}, Size: ${this.player.width}x${this.player.height}`);
+
+      if (spawnPoint.direction) {
+        this.player.setDirection(spawnPoint.direction);
+      }
+    } else {
+      // Repositioning for map transition
+      const spawnPoint = this.mapManager.getSpawnPoint(mapId, spawnId);
+      if (spawnPoint) {
+        const newX = spawnPoint.x * mapData.tileSize;
+        const newY = spawnPoint.y * mapData.tileSize;
+
+        console.log(`Repositioning player to spawn point (${spawnPoint.x}, ${spawnPoint.y}) = world (${newX}, ${newY})`);
+
+        // Reset player position
+        this.player.setPosition(newX, newY);
+
+        // CRITICAL: Reset player velocity to prevent stuck movement
+        if (this.player.body) {
+          this.player.body.setVelocity(0, 0);
+        }
+
+        // Make sure player is visible and properly layered
+        this.player.setVisible(true);
+        this.player.setActive(true);
+        this.player.setAlpha(1);
+        this.player.setDepth(10); // Ensure above tilemap layers
+
+        if (spawnPoint.direction) {
+          this.player.setDirection(spawnPoint.direction);
+        }
+
+        console.log(`Player repositioned. Visible: ${this.player.visible}, Active: ${this.player.active}, Depth: ${this.player.depth}, Position: (${this.player.x}, ${this.player.y})`);
+      } else {
+        console.error(`Spawn point not found for ${mapId}, ${spawnId}`);
+      }
+    }
+
+    // Set up player collision with new map
+    // First, destroy old collider if it exists
+    if (this.playerCollider) {
+      this.playerCollider.destroy();
+      this.playerCollider = undefined;
+      console.log('Old player collider destroyed');
+    }
+
+    // Create new collider
+    if (this.player && this.obstaclesLayer) {
+      this.playerCollider = this.physics.add.collider(this.player as any, this.obstaclesLayer);
+      console.log('New player collider created');
+    }
+
+    // Update camera bounds
+    const mapWidth = mapData.width * mapData.tileSize;
+    const mapHeight = mapData.height * mapData.tileSize;
+    console.log(`Setting camera bounds: ${mapWidth}x${mapHeight}`);
+    this.cameras.main.setBounds(0, 0, mapWidth, mapHeight);
+    this.physics.world.setBounds(0, 0, mapWidth, mapHeight);
+
+    // Camera follows player
+    if (this.player) {
+      console.log(`Camera following player at (${this.player.x}, ${this.player.y})`);
+
+      // Stop following old target (if any) and start fresh
+      this.cameras.main.stopFollow();
+      this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+      // Immediately snap camera to player (no lerp delay)
+      this.cameras.main.centerOn(this.player.x, this.player.y);
+
+      console.log(`Camera centered on player. Camera position: (${this.cameras.main.scrollX}, ${this.cameras.main.scrollY})`);
+    } else {
+      console.error('Player not found when setting up camera!');
+    }
+
+    // Add entrance fade effect (only on first load)
+    if (!spawnId) {
+      this.cameras.main.fadeIn(500, 0, 0, 0);
+    }
+
+    // Play region music (if specified)
+    // Future: this.sound.play(mapData.music, { loop: true });
+  }
+
+  /**
+   * Create tilemap from map data
+   */
+  private createTilemapFromData(mapData: MapData): void {
+    // Destroy existing map if present
+    if (this.map) {
+      this.groundLayer?.destroy();
+      this.obstaclesLayer?.destroy();
+      this.map.destroy();
+    }
+
+    console.log(`Creating tilemap for ${mapData.displayName} (${mapData.width}x${mapData.height}), ground tile: ${mapData.groundTileIndex}`);
+
+    // Create new tilemap
+    this.map = this.make.tilemap({
+      tileWidth: mapData.tileSize,
+      tileHeight: mapData.tileSize,
+      width: mapData.width,
+      height: mapData.height,
+    });
+
+    // Verify tileset texture exists
+    if (!this.textures.exists(GAME_SETTINGS.ASSET_KEYS.TILESET)) {
+      console.error('Tileset texture not found!');
+      return;
+    }
+
+    const tileset = this.map.addTilesetImage(
+      GAME_SETTINGS.ASSET_KEYS.TILESET,
+      GAME_SETTINGS.ASSET_KEYS.TILESET,
+      mapData.tileSize,
+      mapData.tileSize,
+      0,
+      0
+    );
+
+    if (!tileset) {
+      console.error('Failed to create tileset!');
+      return;
+    }
+
+    console.log(`Tileset created: ${tileset.name}, total tiles: ${tileset.total}`);
+
+    // Create ground layer
+    this.groundLayer = this.map.createBlankLayer('Ground', tileset)!;
+    if (!this.groundLayer) {
+      console.error('Failed to create ground layer!');
+      return;
+    }
+
+    // Verify ground tile index is valid
+    if (mapData.groundTileIndex >= tileset.total) {
+      console.error(`Ground tile index ${mapData.groundTileIndex} exceeds tileset size ${tileset.total}`);
+      return;
+    }
+
+    this.groundLayer.fill(mapData.groundTileIndex);
+    console.log(`Ground layer filled with tile ${mapData.groundTileIndex}`);
+
+    // Create obstacles layer
+    this.obstaclesLayer = this.map.createBlankLayer('Obstacles', tileset)!;
+
+    // Apply obstacle patterns
+    mapData.obstacles.forEach(pattern => {
+      this.applyObstaclePattern(pattern, mapData);
+    });
+
+    // Set collision
+    this.obstaclesLayer.setCollisionByExclusion([-1]);
+  }
+
+  /**
+   * Apply obstacle pattern to map
+   */
+  private applyObstaclePattern(pattern: ObstaclePattern, mapData: MapData): void {
+    switch (pattern.type) {
+      case 'border':
+        // Border fence around map
+        for (let x = 0; x < mapData.width; x++) {
+          this.obstaclesLayer.putTileAt(pattern.tileIndex, x, 0);
+          this.obstaclesLayer.putTileAt(pattern.tileIndex, x, mapData.height - 1);
+        }
+        for (let y = 0; y < mapData.height; y++) {
+          this.obstaclesLayer.putTileAt(pattern.tileIndex, 0, y);
+          this.obstaclesLayer.putTileAt(pattern.tileIndex, mapData.width - 1, y);
+        }
+        break;
+
+      case 'rectangle':
+        // Rectangular obstacle area
+        const { x, y, width, height } = pattern.params;
+        for (let ry = y; ry < y + height; ry++) {
+          for (let rx = x; rx < x + width; rx++) {
+            this.obstaclesLayer.putTileAt(pattern.tileIndex, rx, ry);
+          }
+        }
+        break;
+
+      case 'line':
+        // Line of obstacles
+        const { x1, y1, x2, y2 } = pattern.params;
+        const line = new Phaser.Geom.Line(x1, y1, x2, y2);
+        const points = line.getPoints(0, Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)));
+        points.forEach(point => {
+          this.obstaclesLayer.putTileAt(pattern.tileIndex, Math.floor(point.x), Math.floor(point.y));
+        });
+        break;
+
+      case 'custom':
+        // Custom tile placements
+        if (pattern.params.tiles) {
+          pattern.params.tiles.forEach((tile: { x: number; y: number }) => {
+            this.obstaclesLayer.putTileAt(pattern.tileIndex, tile.x, tile.y);
+          });
+        }
+        break;
+    }
+  }
+
+  /**
+   * Create transition zones from map data
+   */
+  private createTransitionZones(mapData: MapData): void {
+    // Destroy existing zones
+    this.transitionZones.forEach(zone => zone.destroy());
+    this.transitionZones = [];
+
+    console.log(`🚪 Creating ${mapData.transitionZones.length} transition zones for ${mapData.displayName}`);
+
+    mapData.transitionZones.forEach(tzData => {
+      const worldX = tzData.x * mapData.tileSize + (tzData.width * mapData.tileSize) / 2;
+      const worldY = tzData.y * mapData.tileSize + (tzData.height * mapData.tileSize) / 2;
+      const worldWidth = tzData.width * mapData.tileSize;
+      const worldHeight = tzData.height * mapData.tileSize;
+
+      const zone = new TransitionZone(this, worldX, worldY, worldWidth, worldHeight, tzData);
+      this.transitionZones.push(zone);
+
+      console.log(`  - ${tzData.type.toUpperCase()}: ${tzData.label || tzData.targetMapId} at tile (${tzData.x}, ${tzData.y}) = world (${worldX}, ${worldY})`);
+    });
+  }
+
+  /**
+   * Create farmable areas from map data
+   */
+  private createFarmableAreas(mapData: MapData): void {
+    // Destroy existing farming system
+    if (this.farmingSystem) {
+      this.farmingSystem.destroy();
+      this.farmingSystem = undefined;
+    }
+
+    // Create new farming system if map has farmable areas
+    if (mapData.farmableAreas && mapData.farmableAreas.length > 0) {
+      // For now, use first farmable area
+      const area = mapData.farmableAreas[0];
+      this.farmingSystem = new FarmingSystem(this, area, mapData.tileSize);
+
+      // Restore saved farm state if it exists
+      const savedState = this.mapManager.loadFarmState(mapData.id);
+      if (savedState) {
+        this.farmingSystem.deserialize(savedState);
+      }
+    }
+  }
+
+  /**
+   * Create special objects from map data
+   */
+  private createSpecialObjects(mapData: MapData): void {
+    // Destroy existing special objects
+    if (this.shippingBin) {
+      this.shippingBin.destroy();
+      this.shippingBin = undefined;
+    }
+
+    // Create objects from map data
+    mapData.specialObjects?.forEach(objData => {
+      switch (objData.type) {
+        case 'shipping_bin':
+          const binX = objData.x * mapData.tileSize + mapData.tileSize / 2;
+          const binY = objData.y * mapData.tileSize + mapData.tileSize / 2;
+          this.shippingBin = new ShippingBin(this, binX, binY, objData.x, objData.y);
+          break;
+
+        case 'well':
+          // Future: Create well for refilling watering can
+          break;
+
+        case 'npc':
+          // Future: Create NPC
+          break;
+
+        case 'sign':
+          // Future: Create readable sign
+          break;
+      }
+    });
+  }
+
+  /**
+   * Transition to another map
+   */
+  private transitionToMap(targetMapId: MapId, spawnId?: SpawnPointId, skipConnectionCheck: boolean = false): void {
+    console.log(`transitionToMap called: ${targetMapId}, isTransitioning: ${this.isTransitioning}, skipConnectionCheck: ${skipConnectionCheck}`);
+
+    if (this.isTransitioning) {
+      console.log('⚠️ Transition blocked - already transitioning');
+      return;
+    }
+
+    // Check if transition is allowed (checks connection + unlock requirements)
+    // Skip this check for fast travel which bypasses physical connections
+    if (!skipConnectionCheck && !this.mapManager.canTransition(this.currentMapId, targetMapId)) {
+      console.log('⚠️ Transition not allowed!');
+      return;
+    }
+
+    console.log(`✅ Starting transition to ${targetMapId}`);
+    this.isTransitioning = true;
+
+    // Get transition effect type (for fast travel, default to WALK)
+    const effectType = skipConnectionCheck
+      ? TransitionEffect.WALK
+      : (this.mapManager.getTransitionEffect(this.currentMapId, targetMapId) || TransitionEffect.WALK);
+
+    // Apply appropriate transition effect
+    switch (effectType) {
+      case TransitionEffect.TRAIN:
+        this.trainTransition(targetMapId, spawnId);
+        break;
+      case TransitionEffect.DIVE:
+        this.diveTransition(targetMapId, spawnId);
+        break;
+      case TransitionEffect.MOUNTAIN:
+        this.mountainTransition(targetMapId, spawnId);
+        break;
+      case TransitionEffect.WALK:
+      default:
+        this.walkTransition(targetMapId, spawnId);
+        break;
+    }
+  }
+
+  /**
+   * Walk transition (simple fade)
+   */
+  private walkTransition(targetMapId: MapId, spawnId?: SpawnPointId): void {
+    this.cameras.main.fadeOut(500, 0, 0, 0);
+
+    this.time.delayedCall(500, () => {
+      this.cleanupMap();
+      this.loadRegion(targetMapId, spawnId);
+      this.cameras.main.fadeIn(500, 0, 0, 0);
+
+      this.time.delayedCall(500, () => {
+        this.isTransitioning = false;
+        console.log(`✅ Walk transition complete`);
+      });
+    });
+  }
+
+  /**
+   * Train transition (black fade with text)
+   */
+  private trainTransition(targetMapId: MapId, spawnId?: SpawnPointId): void {
+    this.cameras.main.fadeOut(800, 0, 0, 0);
+
+    this.time.delayedCall(800, () => {
+      // Show "Traveling..." text
+      const centerX = this.cameras.main.width / 2;
+      const centerY = this.cameras.main.height / 2;
+
+      const travelText = this.add.text(centerX, centerY, 'Traveling by train...', {
+        fontSize: '24px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+      });
+      travelText.setOrigin(0.5);
+      travelText.setDepth(10000);
+      travelText.setScrollFactor(0);
+
+      this.time.delayedCall(1000, () => {
+        travelText.destroy();
+        this.cleanupMap();
+        this.loadRegion(targetMapId, spawnId);
+        this.cameras.main.fadeIn(800, 0, 0, 0);
+
+        this.time.delayedCall(800, () => {
+          this.isTransitioning = false;
+          console.log(`✅ Train transition complete`);
+        });
+      });
+    });
+  }
+
+  /**
+   * Dive transition (blue underwater effect)
+   */
+  private diveTransition(targetMapId: MapId, spawnId?: SpawnPointId): void {
+    // Blue fade for diving
+    this.cameras.main.fadeOut(1000, 50, 100, 200);
+
+    this.time.delayedCall(1000, () => {
+      this.cleanupMap();
+      this.loadRegion(targetMapId, spawnId);
+      this.cameras.main.fadeIn(1000, 50, 100, 200);
+
+      this.time.delayedCall(1000, () => {
+        this.isTransitioning = false;
+        console.log(`✅ Dive transition complete`);
+      });
+    });
+  }
+
+  /**
+   * Mountain transition (longer fade for journey)
+   */
+  private mountainTransition(targetMapId: MapId, spawnId?: SpawnPointId): void {
+    this.cameras.main.fadeOut(1200, 0, 0, 0);
+
+    this.time.delayedCall(1200, () => {
+      this.cleanupMap();
+      this.loadRegion(targetMapId, spawnId);
+      this.cameras.main.fadeIn(1200, 0, 0, 0);
+
+      this.time.delayedCall(1200, () => {
+        this.isTransitioning = false;
+        console.log(`✅ Mountain transition complete`);
+      });
+    });
+  }
+
+  /**
+   * Check if player triggers any transition zone
+   */
+  private checkTransitionZones(interactionPressed: boolean): void {
+    // Debug logging
+    if (interactionPressed) {
+      console.log('🔑 E key pressed! Checking', this.transitionZones.length, 'zones');
+      console.log('Player position:', this.player.x, this.player.y);
+    }
+
+    for (const zone of this.transitionZones) {
+      if (zone.canTrigger(this.player.x, this.player.y, interactionPressed)) {
+        const transition = zone.getTransitionData();
+        console.log('✅ Zone triggered:', transition.targetMapId, transition.type);
+
+        // Check if transition is possible
+        const canTransition = this.mapManager.canTransition(this.currentMapId, transition.targetMapId);
+        console.log(`🔒 Checking transition from ${this.currentMapId} to ${transition.targetMapId}: ${canTransition ? 'ALLOWED' : 'LOCKED'}`);
+
+        if (!canTransition) {
+          // Show lock UI with requirement
+          const requirement = this.mapManager.getUnlockRequirement(this.currentMapId, transition.targetMapId);
+          console.log('📋 Unlock requirement:', requirement);
+          if (requirement) {
+            const targetMapData = this.mapManager.getMapData(transition.targetMapId);
+            if (targetMapData) {
+              console.log(`❌ Showing lock UI for: ${targetMapData.displayName}`);
+              this.regionLockUI.show(targetMapData.displayName, requirement);
+            }
+          }
+          break;
+        }
+
+        // Transition is allowed
+        console.log('✅ Transition allowed, starting transition to', transition.targetMapId);
+        this.transitionToMap(transition.targetMapId, transition.targetSpawnId);
+        break; // Only one transition at a time
+      }
+    }
+  }
+
+  /**
+   * Clean up map before transition or exit
+   */
+  private cleanupMap(): void {
+    // Save current farm state
+    if (this.farmingSystem && this.currentMapId) {
+      const farmState = this.farmingSystem.serialize();
+      this.mapManager.saveFarmState(this.currentMapId, farmState);
+    }
+
+    // Destroy player collider
+    if (this.playerCollider) {
+      this.playerCollider.destroy();
+      this.playerCollider = undefined;
+    }
+
+    // Destroy transition zones
+    this.transitionZones.forEach(zone => zone.destroy());
+    this.transitionZones = [];
+
+    // Destroy special objects
+    if (this.shippingBin) {
+      this.shippingBin.destroy();
+      this.shippingBin = undefined;
+    }
+
+    // Destroy farming system
+    if (this.farmingSystem) {
+      this.farmingSystem.destroy();
+      this.farmingSystem = undefined;
+    }
+
+    // Destroy map layers
+    if (this.groundLayer) {
+      this.groundLayer.destroy();
+    }
+    if (this.obstaclesLayer) {
+      this.obstaclesLayer.destroy();
+    }
+    if (this.map) {
+      this.map.destroy();
+    }
   }
 
   /**
@@ -190,77 +768,20 @@ export class GameScene extends Phaser.Scene {
     if (!this.interactionPrompt) return;
 
     // Check if near shipping bin
-    const nearBin = this.shippingBin.isPlayerNear(this.player.x, this.player.y);
+    const nearBin = this.shippingBin && this.shippingBin.isPlayerNear(this.player.x, this.player.y);
 
     if (nearBin) {
       // Position prompt above shipping bin in screen space
-      const camX = this.shippingBin.x - this.cameras.main.scrollX;
-      const camY = this.shippingBin.y - this.cameras.main.scrollY;
+      const camX = this.shippingBin!.x - this.cameras.main.scrollX;
+      const camY = this.shippingBin!.y - this.cameras.main.scrollY;
       this.interactionPrompt.setPosition(camX, camY - 30);
+      this.interactionPrompt.setText('Press E to ship');
       this.interactionPrompt.setVisible(true);
     } else {
       this.interactionPrompt.setVisible(false);
     }
   }
 
-  /**
-   * Create the tilemap programmatically
-   */
-  private createTilemap(): void {
-    // Create a blank tilemap
-    this.map = this.make.tilemap({
-      tileWidth: GAME_SETTINGS.MAP.TILE_SIZE,
-      tileHeight: GAME_SETTINGS.MAP.TILE_SIZE,
-      width: GAME_SETTINGS.MAP.WIDTH,
-      height: GAME_SETTINGS.MAP.HEIGHT,
-    });
-
-    // Add tileset using the generated texture
-    const tileset = this.map.addTilesetImage(
-      GAME_SETTINGS.ASSET_KEYS.TILESET,
-      GAME_SETTINGS.ASSET_KEYS.TILESET,
-      GAME_SETTINGS.MAP.TILE_SIZE,
-      GAME_SETTINGS.MAP.TILE_SIZE,
-      0,
-      0
-    );
-
-    // Create ground layer (all grass)
-    this.groundLayer = this.map.createBlankLayer('Ground', tileset!)!;
-    this.groundLayer.fill(0); // Fill with tile index 0 (grass)
-
-    // Create obstacles layer
-    this.obstaclesLayer = this.map.createBlankLayer('Obstacles', tileset!)!;
-
-    // Add border fence (tile index 1)
-    for (let x = 0; x < GAME_SETTINGS.MAP.WIDTH; x++) {
-      this.obstaclesLayer.putTileAt(1, x, 0); // Top border
-      this.obstaclesLayer.putTileAt(1, x, GAME_SETTINGS.MAP.HEIGHT - 1); // Bottom border
-    }
-    for (let y = 0; y < GAME_SETTINGS.MAP.HEIGHT; y++) {
-      this.obstaclesLayer.putTileAt(1, 0, y); // Left border
-      this.obstaclesLayer.putTileAt(1, GAME_SETTINGS.MAP.WIDTH - 1, y); // Right border
-    }
-
-    // Add some obstacles in the middle
-    // Small wall in the center-top
-    for (let i = 0; i < 3; i++) {
-      this.obstaclesLayer.putTileAt(1, 8 + i, 6);
-    }
-    // Vertical wall
-    this.obstaclesLayer.putTileAt(1, 8, 7);
-    this.obstaclesLayer.putTileAt(1, 8, 8);
-    this.obstaclesLayer.putTileAt(1, 10, 7);
-    this.obstaclesLayer.putTileAt(1, 10, 8);
-
-    // Small wall in the bottom-right area
-    for (let i = 0; i < 3; i++) {
-      this.obstaclesLayer.putTileAt(1, 14 + i, 11);
-    }
-
-    // Set collision for obstacles
-    this.obstaclesLayer.setCollisionByExclusion([-1]);
-  }
 
 
   /**
@@ -270,7 +791,9 @@ export class GameScene extends Phaser.Scene {
     // Listen for day change to process daily growth
     this.timeSystem.events.on('dayChange', () => {
       console.log('New day! Processing crop growth...');
-      this.farmingSystem.processDailyGrowth();
+      if (this.farmingSystem) {
+        this.farmingSystem.processDailyGrowth();
+      }
     });
 
     // Listen for day end (2 AM) to process shipping
@@ -280,7 +803,9 @@ export class GameScene extends Phaser.Scene {
 
     // Listen for season change (optional: reset tiles)
     // this.timeSystem.events.on('seasonChange', () => {
-    //   this.farmingSystem.resetAllTiles();
+    //   if (this.farmingSystem) {
+    //     this.farmingSystem.resetAllTiles();
+    //   }
     // });
   }
 
@@ -288,6 +813,11 @@ export class GameScene extends Phaser.Scene {
    * Process end of day - sell shipped items and show summary
    */
   private processDayEnd(): void {
+    if (!this.shippingBin) {
+      // No shipping bin on this map, just continue to next day
+      return;
+    }
+
     const shippedItems = this.shippingBin.getShippedItems();
     const totalEarnings = this.shippingBin.calculateTotal();
 
@@ -299,7 +829,9 @@ export class GameScene extends Phaser.Scene {
     // Show day summary
     this.daySummaryUI.show(shippedItems, totalEarnings, () => {
       // Clear shipping bin after showing summary
-      this.shippingBin.clear();
+      if (this.shippingBin) {
+        this.shippingBin.clear();
+      }
       console.log('Day summary closed. New day begins!');
     });
   }
@@ -318,7 +850,7 @@ export class GameScene extends Phaser.Scene {
       const tileX = data.x;
       const tileY = data.y;
 
-      if (this.farmingSystem.isFarmable(tileX, tileY)) {
+      if (this.farmingSystem && this.farmingSystem.isFarmable(tileX, tileY)) {
         const success = this.farmingSystem.tillSoil(tileX, tileY);
         if (success) {
           console.log(`Tilled soil at (${tileX}, ${tileY})`);
@@ -332,7 +864,7 @@ export class GameScene extends Phaser.Scene {
       const tileX = data.x;
       const tileY = data.y;
 
-      if (this.farmingSystem.isFarmable(tileX, tileY)) {
+      if (this.farmingSystem && this.farmingSystem.isFarmable(tileX, tileY)) {
         const success = this.farmingSystem.waterTile(tileX, tileY);
         if (success) {
           console.log(`Watered tile at (${tileX}, ${tileY})`);
@@ -344,7 +876,7 @@ export class GameScene extends Phaser.Scene {
       const tileX = data.x;
       const tileY = data.y;
 
-      if (this.farmingSystem.isFarmable(tileX, tileY)) {
+      if (this.farmingSystem && this.farmingSystem.isFarmable(tileX, tileY)) {
         const result = this.farmingSystem.harvestCrop(tileX, tileY);
         if (result.success && result.itemId && result.itemName && result.quality && result.sellPrice) {
           console.log(
@@ -352,13 +884,15 @@ export class GameScene extends Phaser.Scene {
           );
 
           // Add harvested item to shipping bin automatically
-          this.shippingBin.addItem(
-            result.itemId,
-            result.itemName,
-            result.quantity || 1,
-            result.quality,
-            result.sellPrice
-          );
+          if (this.shippingBin) {
+            this.shippingBin.addItem(
+              result.itemId,
+              result.itemName,
+              result.quantity || 1,
+              result.quality,
+              result.sellPrice
+            );
+          }
         }
       }
     });
@@ -413,20 +947,23 @@ export class GameScene extends Phaser.Scene {
   private returnToMenu(): void {
     this.cameras.main.fadeOut(300, 0, 0, 0);
     this.time.delayedCall(300, () => {
+      // Clean up map-specific elements
+      this.cleanupMap();
+
       // Clean up systems
       this.timeSystem.destroy();
       this.playerStats.destroy();
       this.toolSystem.destroy();
-      this.farmingSystem.destroy();
-      this.shippingBin.destroy();
       this.shippingUI.destroy();
       this.daySummaryUI.destroy();
+      this.fastTravelUI.destroy();
 
       // Stop UI scene
       this.scene.stop(GAME_SETTINGS.SCENE_KEYS.UI);
 
-      // Reset input manager when leaving scene
+      // Reset managers
       this.inputManager.reset();
+      this.mapManager.destroy();
 
       // Return to menu
       this.scene.start(GAME_SETTINGS.SCENE_KEYS.MENU);

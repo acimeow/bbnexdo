@@ -239,6 +239,109 @@ export class FarmingSystem {
   }
 
   /**
+   * Serialize farm state for persistence across map transitions
+   */
+  public serialize(): any {
+    const tiles: any[] = [];
+
+    this.farmTiles.forEach((tile) => {
+      const tileData: any = {
+        x: tile.getTileCoords().x,
+        y: tile.getTileCoords().y,
+        state: tile.getState(),
+        watered: tile.isWatered(),
+      };
+
+      // Serialize crop data if present
+      const crop = tile.getCrop();
+      if (crop) {
+        tileData.crop = {
+          seedId: crop.getCropData().seedId, // Save seed ID for deserialization
+          growthStage: crop.getGrowthStage(),
+          quality: crop.getQuality(),
+          // We'll need to add getters for these properties in Crop class
+          // For now, we'll reconstruct from visible state
+        };
+      }
+
+      tiles.push(tileData);
+    });
+
+    return {
+      farmableArea: this.farmableArea,
+      tileSize: this.tileSize,
+      tiles,
+    };
+  }
+
+  /**
+   * Deserialize farm state to restore previous state
+   * Note: This should be called after initialization but before rendering
+   */
+  public deserialize(state: any): void {
+    if (!state || !state.tiles) {
+      return;
+    }
+
+    // Restore tile states
+    state.tiles.forEach((tileData: any) => {
+      const tile = this.getTileAt(tileData.x, tileData.y);
+      if (!tile) return;
+
+      // Restore tile state based on saved data
+      switch (tileData.state) {
+        case 'TILLED':
+          tile.till();
+          if (tileData.watered) {
+            tile.water();
+          }
+          break;
+
+        case 'PLANTED':
+          // First till the soil
+          tile.till();
+
+          // Restore crop if present
+          if (tileData.crop) {
+            const cropData = getCropDataBySeed(tileData.crop.seedId);
+            if (cropData) {
+              // Create crop
+              const worldX = tileData.x * this.tileSize + this.tileSize / 2;
+              const worldY = tileData.y * this.tileSize + this.tileSize / 2;
+              const crop = new Crop(this.scene, worldX, worldY, cropData);
+
+              // Manually set crop to the saved growth stage
+              // We'll need to advance it through stages
+              for (let i = 0; i < tileData.crop.growthStage; i++) {
+                // Force advance through stages
+                crop.setWatered(true);
+                crop.grow();
+              }
+
+              // Plant the crop
+              tile.plant(crop);
+
+              // Restore watered state
+              if (tileData.watered) {
+                tile.water();
+              }
+            }
+          }
+          break;
+
+        case 'WATERED':
+          tile.till();
+          tile.water();
+          break;
+
+        default:
+          // NORMAL state - do nothing
+          break;
+      }
+    });
+  }
+
+  /**
    * Clean up
    */
   public destroy(): void {

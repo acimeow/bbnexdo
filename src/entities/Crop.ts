@@ -34,8 +34,12 @@ export class Crop extends Phaser.GameObjects.Sprite {
     // Add to scene
     scene.add.existing(this as any);
 
-    // Set depth so crops are above tiles
-    this.setDepth(1);
+    // Set depth so crops are above tiles and visible
+    this.setDepth(5);
+
+    // Ensure crop is visible
+    this.setVisible(true);
+    this.setAlpha(1);
   }
 
   /**
@@ -165,6 +169,11 @@ export class Crop extends Phaser.GameObjects.Sprite {
   private updateVisual(): void {
     const textureName = Crop.getCropTextureName(this.cropData.id, this.growthStage);
     this.setTexture(textureName);
+
+    // Ensure crop remains visible after texture change
+    this.setVisible(true);
+    this.setAlpha(1);
+    this.setDepth(5);
   }
 
   /**

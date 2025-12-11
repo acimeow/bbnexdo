@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_SETTINGS } from '../config';
+import { getAllMascotIds, getMascotColor } from '../data/schedules';
+import { getMascotData } from '../data/mascots';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -117,10 +119,10 @@ export class PreloadScene extends Phaser.Scene {
     bgGraphics.generateTexture(GAME_SETTINGS.ASSET_KEYS.BACKGROUND, 800, 600);
     bgGraphics.destroy();
 
-    // Create tileset texture (64x32 containing grass and fence tiles)
+    // Create tileset texture (512x32 containing all region tiles)
     const tilesetGraphics = this.add.graphics();
 
-    // Grass tile (32x32 green) - First tile
+    // Tile 0: Grass (32x32 green)
     tilesetGraphics.fillStyle(0x228b22, 1); // Forest green
     tilesetGraphics.fillRect(0, 0, 32, 32);
     tilesetGraphics.fillStyle(0x32cd32, 0.3); // Lighter green overlay
@@ -128,7 +130,7 @@ export class PreloadScene extends Phaser.Scene {
     tilesetGraphics.fillRect(12, 20, 6, 6);
     tilesetGraphics.fillRect(22, 10, 7, 7);
 
-    // Fence tile (32x32 brown) - Second tile
+    // Tile 1: Fence (32x32 brown)
     tilesetGraphics.fillStyle(0x8b4513, 1); // Saddle brown
     tilesetGraphics.fillRect(32, 0, 32, 32);
     tilesetGraphics.fillStyle(0x654321, 1); // Darker brown for details
@@ -138,7 +140,124 @@ export class PreloadScene extends Phaser.Scene {
     tilesetGraphics.fillRect(36, 12, 24, 3);
     tilesetGraphics.fillRect(36, 20, 24, 3);
 
-    tilesetGraphics.generateTexture(GAME_SETTINGS.ASSET_KEYS.TILESET, 64, 32);
+    // Tile 2: City Pavement (gray concrete)
+    tilesetGraphics.fillStyle(0x808080, 1); // Gray
+    tilesetGraphics.fillRect(64, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x696969, 0.3); // Darker gray lines
+    tilesetGraphics.fillRect(64, 10, 32, 2);
+    tilesetGraphics.fillRect(64, 20, 32, 2);
+    tilesetGraphics.fillRect(78, 0, 2, 32);
+
+    // Tile 3: City Building (dark gray/blue)
+    tilesetGraphics.fillStyle(0x4a5568, 1); // Dark blue-gray
+    tilesetGraphics.fillRect(96, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x87ceeb, 1); // Light blue windows
+    tilesetGraphics.fillRect(100, 6, 6, 6);
+    tilesetGraphics.fillRect(110, 6, 6, 6);
+    tilesetGraphics.fillRect(120, 6, 6, 6);
+    tilesetGraphics.fillRect(100, 18, 6, 6);
+    tilesetGraphics.fillRect(110, 18, 6, 6);
+    tilesetGraphics.fillRect(120, 18, 6, 6);
+
+    // Tile 4: Sand (yellow/tan)
+    tilesetGraphics.fillStyle(0xf4a460, 1); // Sandy brown
+    tilesetGraphics.fillRect(128, 0, 32, 32);
+    tilesetGraphics.fillStyle(0xdaa520, 0.2); // Darker sand spots
+    tilesetGraphics.fillRect(130, 8, 4, 4);
+    tilesetGraphics.fillRect(138, 15, 6, 5);
+    tilesetGraphics.fillRect(148, 22, 5, 4);
+
+    // Tile 5: Water (blue)
+    tilesetGraphics.fillStyle(0x1e90ff, 1); // Dodger blue
+    tilesetGraphics.fillRect(160, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x87ceeb, 0.3); // Light blue waves
+    tilesetGraphics.fillRect(162, 8, 10, 3);
+    tilesetGraphics.fillRect(175, 18, 12, 3);
+    tilesetGraphics.fillRect(165, 25, 8, 2);
+
+    // Tile 6: Palm Tree (green/brown trunk)
+    tilesetGraphics.fillStyle(0x8b4513, 1); // Brown trunk
+    tilesetGraphics.fillRect(208, 12, 6, 16);
+    tilesetGraphics.fillStyle(0x228b22, 1); // Green leaves
+    tilesetGraphics.fillRect(202, 4, 18, 14);
+    tilesetGraphics.fillStyle(0x32cd32, 1); // Lighter green
+    tilesetGraphics.fillRect(205, 7, 12, 8);
+
+    // Tile 7: Jungle Foliage (dark green)
+    tilesetGraphics.fillStyle(0x006400, 1); // Dark green
+    tilesetGraphics.fillRect(224, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x228b22, 0.5); // Medium green overlay
+    tilesetGraphics.fillRect(228, 4, 10, 12);
+    tilesetGraphics.fillRect(238, 16, 12, 10);
+    tilesetGraphics.fillRect(230, 22, 8, 8);
+
+    // Tile 8: Stone Ruins (gray stone)
+    tilesetGraphics.fillStyle(0x708090, 1); // Slate gray
+    tilesetGraphics.fillRect(256, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x2f4f4f, 1); // Dark slate gray (cracks)
+    tilesetGraphics.fillRect(260, 8, 24, 2);
+    tilesetGraphics.fillRect(264, 18, 20, 2);
+    tilesetGraphics.fillRect(270, 0, 2, 32);
+
+    // Tile 9: Snow (white)
+    tilesetGraphics.fillStyle(0xfffafa, 1); // Snow white
+    tilesetGraphics.fillRect(288, 0, 32, 32);
+    tilesetGraphics.fillStyle(0xe0e0e0, 0.3); // Light gray shadow
+    tilesetGraphics.fillRect(292, 20, 8, 6);
+    tilesetGraphics.fillRect(304, 10, 10, 8);
+    tilesetGraphics.fillRect(296, 26, 6, 4);
+
+    // Tile 10: Ice (light blue)
+    tilesetGraphics.fillStyle(0xadd8e6, 1); // Light blue
+    tilesetGraphics.fillRect(320, 0, 32, 32);
+    tilesetGraphics.fillStyle(0xe0ffff, 1); // Light cyan (shine)
+    tilesetGraphics.fillRect(324, 6, 12, 3);
+    tilesetGraphics.fillRect(332, 16, 14, 4);
+    tilesetGraphics.fillRect(326, 24, 10, 2);
+
+    // Tile 11: Snow Tree (white/green)
+    tilesetGraphics.fillStyle(0x8b4513, 1); // Brown trunk
+    tilesetGraphics.fillRect(364, 14, 6, 14);
+    tilesetGraphics.fillStyle(0x228b22, 1); // Green pine
+    tilesetGraphics.fillRect(358, 6, 18, 16);
+    tilesetGraphics.fillStyle(0xfffafa, 1); // White snow on top
+    tilesetGraphics.fillRect(360, 4, 14, 8);
+
+    // Tile 12: Coral (pink/red)
+    tilesetGraphics.fillStyle(0xff69b4, 1); // Hot pink
+    tilesetGraphics.fillRect(384, 0, 32, 32);
+    tilesetGraphics.fillStyle(0xff1493, 1); // Deep pink branches
+    tilesetGraphics.fillRect(388, 8, 4, 20);
+    tilesetGraphics.fillRect(396, 6, 4, 22);
+    tilesetGraphics.fillRect(404, 10, 4, 18);
+    tilesetGraphics.fillRect(412, 12, 4, 16);
+
+    // Tile 13: Seaweed (green)
+    tilesetGraphics.fillStyle(0x2e8b57, 1); // Sea green
+    tilesetGraphics.fillRect(416, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x3cb371, 1); // Medium sea green
+    tilesetGraphics.fillRect(420, 6, 3, 22);
+    tilesetGraphics.fillRect(428, 4, 3, 24);
+    tilesetGraphics.fillRect(436, 8, 3, 20);
+
+    // Tile 14: Underwater Sand (light tan)
+    tilesetGraphics.fillStyle(0xf5deb3, 1); // Wheat
+    tilesetGraphics.fillRect(448, 0, 32, 32);
+    tilesetGraphics.fillStyle(0xdaa520, 0.2); // Goldenrod spots
+    tilesetGraphics.fillRect(452, 10, 6, 5);
+    tilesetGraphics.fillRect(462, 18, 8, 6);
+    tilesetGraphics.fillRect(454, 24, 5, 4);
+
+    // Tile 15: Wood Platform (brown planks)
+    tilesetGraphics.fillStyle(0x8b6f47, 1); // Medium brown
+    tilesetGraphics.fillRect(480, 0, 32, 32);
+    tilesetGraphics.fillStyle(0x6d5638, 1); // Dark brown (gaps)
+    tilesetGraphics.fillRect(480, 10, 32, 2);
+    tilesetGraphics.fillRect(480, 20, 32, 2);
+    tilesetGraphics.fillRect(494, 0, 2, 32);
+    tilesetGraphics.fillRect(506, 0, 2, 32);
+
+    tilesetGraphics.generateTexture(GAME_SETTINGS.ASSET_KEYS.TILESET, 512, 32);
     tilesetGraphics.destroy();
 
     // Create individual tile textures for reference
@@ -175,6 +294,12 @@ export class PreloadScene extends Phaser.Scene {
 
     // Create shipping bin sprite
     this.createShippingBinSprite();
+
+    // Create mascot sprites
+    this.createMascotSprites();
+
+    // Create mascot portrait sprites
+    this.createMascotPortraits();
   }
 
   private createToolIcons(): void {
@@ -386,5 +511,233 @@ export class PreloadScene extends Phaser.Scene {
 
     binGraphics.generateTexture('shipping_bin', 32, 32);
     binGraphics.destroy();
+  }
+
+  private createMascotSprites(): void {
+    // Create sprites for all mascots (32x48 colored rectangles with unique designs)
+    const allMascots = getAllMascotIds();
+
+    for (const mascotId of allMascots) {
+      const mascotData = getMascotData(mascotId);
+      const color = mascotData.color;
+      const accentColor = mascotData.accentColor;
+      const mascotGraphics = this.add.graphics();
+
+      // Main body (colored rectangle)
+      mascotGraphics.fillStyle(color, 1);
+      mascotGraphics.fillRect(0, 0, 32, 48);
+
+      // Face (white circle) - common to all
+      mascotGraphics.fillStyle(0xffffff, 1);
+      mascotGraphics.fillCircle(16, 16, 8);
+
+      // Eyes (black dots) - common to all
+      mascotGraphics.fillStyle(0x000000, 1);
+      mascotGraphics.fillCircle(12, 14, 2);
+      mascotGraphics.fillCircle(20, 14, 2);
+
+      // Smile (black arc) - common to all
+      mascotGraphics.lineStyle(2, 0x000000, 1);
+      mascotGraphics.beginPath();
+      mascotGraphics.arc(16, 16, 5, 0.2, Math.PI - 0.2, false);
+      mascotGraphics.strokePath();
+
+      // Special features per mascot
+      switch (mascotId) {
+        case 'catbbi':
+          // Orange cat - accent color for ears/clothing
+          mascotGraphics.fillStyle(accentColor, 1);
+          mascotGraphics.fillTriangle(6, 2, 10, 2, 8, 8); // Left ear
+          mascotGraphics.fillTriangle(22, 2, 26, 2, 24, 8); // Right ear
+          mascotGraphics.fillRect(6, 24, 20, 10); // Shirt
+          break;
+
+        case 'dalring':
+          // Brown otter - cream belly
+          mascotGraphics.fillStyle(accentColor, 1);
+          mascotGraphics.fillEllipse(16, 32, 14, 18); // Cream belly
+          mascotGraphics.fillRect(6, 24, 20, 8); // Shirt
+          break;
+
+        case 'myngmyng':
+          // Gray wolf - lighter gray accents
+          mascotGraphics.fillStyle(accentColor, 1);
+          mascotGraphics.fillRect(6, 24, 20, 10); // Lighter shirt
+          mascotGraphics.fillTriangle(8, 4, 12, 4, 10, 10); // Left ear
+          mascotGraphics.fillTriangle(20, 4, 24, 4, 22, 10); // Right ear
+          break;
+
+        case 'hantatpung':
+          // Black cat with blue sunglasses
+          mascotGraphics.fillStyle(accentColor, 1); // Blue sunglasses
+          mascotGraphics.fillRect(10, 13, 12, 4); // Sunglasses frame
+          mascotGraphics.fillStyle(0x000000, 1);
+          mascotGraphics.fillCircle(13, 15, 2); // Left lens
+          mascotGraphics.fillCircle(19, 15, 2); // Right lens
+          break;
+
+        case 'samhani':
+          // Green alien with pink hands/feet
+          mascotGraphics.fillStyle(accentColor, 1); // Pink
+          mascotGraphics.fillCircle(6, 40, 3); // Left foot
+          mascotGraphics.fillCircle(26, 40, 3); // Right foot
+          mascotGraphics.fillCircle(4, 28, 3); // Left hand
+          mascotGraphics.fillCircle(28, 28, 3); // Right hand
+          // Antenna
+          mascotGraphics.lineStyle(2, color, 1);
+          mascotGraphics.beginPath();
+          mascotGraphics.moveTo(16, 2);
+          mascotGraphics.lineTo(16, 8);
+          mascotGraphics.strokePath();
+          mascotGraphics.fillStyle(accentColor, 1);
+          mascotGraphics.fillCircle(16, 1, 2); // Antenna ball
+          break;
+
+        case 'woonbaby':
+          // White snowman with red heart (simplified)
+          mascotGraphics.fillStyle(accentColor, 1); // Red heart
+          mascotGraphics.fillCircle(12, 28, 4); // Left part of heart
+          mascotGraphics.fillCircle(20, 28, 4); // Right part of heart
+          mascotGraphics.fillTriangle(9, 30, 23, 30, 16, 36); // Bottom point of heart
+          break;
+      }
+
+      // Generate texture
+      mascotGraphics.generateTexture(`mascot_${mascotId}`, 32, 48);
+      mascotGraphics.destroy();
+    }
+  }
+
+  /**
+   * Create mascot portrait sprites (64x64) for dialogue UI
+   */
+  private createMascotPortraits(): void {
+    const allMascots = getAllMascots();
+
+    for (const mascotData of allMascots) {
+      const portraitGraphics = this.add.graphics();
+      const size = 64;
+      const color = mascotData.color;
+      const accentColor = mascotData.accentColor;
+
+      // Background
+      portraitGraphics.fillStyle(color, 1);
+      portraitGraphics.fillRect(0, 0, size, size);
+
+      // Border
+      portraitGraphics.lineStyle(2, accentColor, 1);
+      portraitGraphics.strokeRect(0, 0, size, size);
+
+      // Simple face features
+      portraitGraphics.fillStyle(0x000000, 1);
+
+      switch (mascotData.id) {
+        case 'catbbi':
+          // Orange cat face with triangular ears
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillTriangle(12, 8, 18, 8, 15, 2); // Left ear
+          portraitGraphics.fillTriangle(46, 8, 52, 8, 49, 2); // Right ear
+
+          // Eyes
+          portraitGraphics.fillStyle(0x000000, 1);
+          portraitGraphics.fillCircle(22, 28, 4);
+          portraitGraphics.fillCircle(42, 28, 4);
+
+          // Nose
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillTriangle(30, 36, 34, 36, 32, 40);
+          break;
+
+        case 'dalring':
+          // Brown otter face with round ears
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillCircle(16, 12, 6); // Left ear
+          portraitGraphics.fillCircle(48, 12, 6); // Right ear
+
+          // Eyes (shy look, smaller)
+          portraitGraphics.fillStyle(0x000000, 1);
+          portraitGraphics.fillCircle(24, 28, 3);
+          portraitGraphics.fillCircle(40, 28, 3);
+
+          // Nose
+          portraitGraphics.fillStyle(0x3e2723, 1);
+          portraitGraphics.fillCircle(32, 38, 4);
+          break;
+
+        case 'myngmyng':
+          // Gray wolf face with pointed ears
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillTriangle(10, 16, 16, 4, 20, 16); // Left ear
+          portraitGraphics.fillTriangle(44, 16, 48, 4, 54, 16); // Right ear
+
+          // Eyes (energetic, wide)
+          portraitGraphics.fillStyle(0x000000, 1);
+          portraitGraphics.fillCircle(22, 28, 5);
+          portraitGraphics.fillCircle(42, 28, 5);
+
+          // Nose
+          portraitGraphics.fillStyle(0x2f2f2f, 1);
+          portraitGraphics.fillTriangle(28, 38, 36, 38, 32, 44);
+          break;
+
+        case 'hantatpung':
+          // Black cat with sunglasses
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillTriangle(12, 8, 18, 8, 15, 2); // Left ear
+          portraitGraphics.fillTriangle(46, 8, 52, 8, 49, 2); // Right ear
+
+          // Sunglasses (blue)
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillRect(16, 24, 16, 8); // Left lens
+          portraitGraphics.fillRect(32, 24, 16, 8); // Right lens
+          portraitGraphics.fillRect(30, 26, 4, 4); // Bridge
+          break;
+
+        case 'samhani':
+          // Green alien with antenna
+          portraitGraphics.fillStyle(0xffffff, 1);
+          portraitGraphics.fillCircle(20, 26, 8); // Left eye
+          portraitGraphics.fillCircle(44, 26, 8); // Right eye
+          portraitGraphics.fillStyle(0x000000, 1);
+          portraitGraphics.fillCircle(20, 26, 4); // Left pupil
+          portraitGraphics.fillCircle(44, 26, 4); // Right pupil
+
+          // Antenna
+          portraitGraphics.lineStyle(3, accentColor, 1);
+          portraitGraphics.moveTo(32, 8);
+          portraitGraphics.lineTo(32, 0);
+          portraitGraphics.strokePath();
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillCircle(32, 0, 4);
+
+          // Sparkles
+          portraitGraphics.fillStyle(0xffff00, 1);
+          portraitGraphics.fillCircle(52, 12, 2);
+          portraitGraphics.fillCircle(12, 16, 2);
+          break;
+
+        case 'woonbaby':
+          // White snowman with red heart
+          // Eyes (button eyes)
+          portraitGraphics.fillStyle(0x000000, 1);
+          portraitGraphics.fillCircle(22, 24, 4);
+          portraitGraphics.fillCircle(42, 24, 4);
+
+          // Carrot nose
+          portraitGraphics.fillStyle(0xff6600, 1);
+          portraitGraphics.fillTriangle(28, 32, 36, 32, 32, 40);
+
+          // Red heart
+          portraitGraphics.fillStyle(accentColor, 1);
+          portraitGraphics.fillCircle(26, 48, 6);
+          portraitGraphics.fillCircle(38, 48, 6);
+          portraitGraphics.fillTriangle(20, 50, 44, 50, 32, 58);
+          break;
+      }
+
+      // Generate texture
+      portraitGraphics.generateTexture(`portrait_${mascotData.id}`, size, size);
+      portraitGraphics.destroy();
+    }
   }
 }

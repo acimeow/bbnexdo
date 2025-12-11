@@ -7,6 +7,8 @@ class MockSprite {
   y: number;
   texture: string;
   depth: number = 0;
+  visible: boolean = true;
+  alpha: number = 1;
 
   constructor(scene: any, x: number, y: number, texture: string) {
     this.scene = scene;
@@ -31,7 +33,17 @@ class MockSprite {
     return this;
   }
 
-  setInteractive(options?: any) {
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    return this;
+  }
+
+  setAlpha(alpha: number) {
+    this.alpha = alpha;
+    return this;
+  }
+
+  setInteractive(_options?: any) {
     // Mock interactive
     return this;
   }
@@ -53,17 +65,77 @@ vi.mock('phaser', () => {
           })),
           delayedCall: vi.fn(),
         };
-        events = {
-          on: vi.fn(),
-          off: vi.fn(),
-          emit: vi.fn(),
-        };
+        events = (() => {
+          const listeners = new Map<string, Function[]>();
+          const onceListeners = new Map<string, Function[]>();
+
+          return {
+            on: vi.fn((event: string, fn: Function) => {
+              if (!listeners.has(event)) {
+                listeners.set(event, []);
+              }
+              listeners.get(event)!.push(fn);
+            }),
+            once: vi.fn((event: string, fn: Function) => {
+              if (!onceListeners.has(event)) {
+                onceListeners.set(event, []);
+              }
+              onceListeners.get(event)!.push(fn);
+            }),
+            off: vi.fn((event: string, fn: Function) => {
+              const eventListeners = listeners.get(event);
+              if (eventListeners) {
+                const index = eventListeners.indexOf(fn);
+                if (index !== -1) {
+                  eventListeners.splice(index, 1);
+                }
+              }
+              const eventOnceListeners = onceListeners.get(event);
+              if (eventOnceListeners) {
+                const index = eventOnceListeners.indexOf(fn);
+                if (index !== -1) {
+                  eventOnceListeners.splice(index, 1);
+                }
+              }
+            }),
+            emit: vi.fn((event: string, ...args: any[]) => {
+              const eventListeners = listeners.get(event);
+              if (eventListeners) {
+                eventListeners.forEach((fn) => fn(...args));
+              }
+              const eventOnceListeners = onceListeners.get(event);
+              if (eventOnceListeners) {
+                eventOnceListeners.forEach((fn) => fn(...args));
+                onceListeners.delete(event); // Clear once listeners after firing
+              }
+            }),
+          };
+        })();
         scale = {
           width: 800,
           height: 600,
         };
         add = {
           existing: vi.fn((obj: any) => obj),
+        };
+        physics = {
+          add: {
+            existing: vi.fn((obj: any) => {
+              // Add a mock physics body
+              if (!obj.body) {
+                obj.body = {
+                  velocity: { x: 0, y: 0 },
+                  setVelocity: vi.fn((x: number, y: number) => {
+                    obj.body.velocity.x = x;
+                    obj.body.velocity.y = y;
+                  }),
+                  setSize: vi.fn(),
+                  setOffset: vi.fn(),
+                };
+              }
+              return obj;
+            }),
+          },
         };
       },
       GameObjects: {
@@ -77,16 +149,46 @@ vi.mock('phaser', () => {
             return Math.sqrt(dx * dx + dy * dy);
           },
         },
+        Angle: {
+          Between: (x1: number, y1: number, x2: number, y2: number) => {
+            return Math.atan2(y2 - y1, x2 - x1);
+          },
+        },
+      },
+      Physics: {
+        Arcade: {
+          Body: class MockBody {
+            velocity = { x: 0, y: 0 };
+            setVelocity(x: number, y: number) {
+              this.velocity.x = x;
+              this.velocity.y = y;
+            }
+            setSize(_width: number, _height: number) {
+              return this;
+            }
+            setOffset(_x: number, _y: number) {
+              return this;
+            }
+          },
+        },
       },
       Events: {
         EventEmitter: class MockEventEmitter {
           private listeners: Map<string, Function[]> = new Map();
+          private onceListeners: Map<string, Function[]> = new Map();
 
           on(event: string, fn: Function) {
             if (!this.listeners.has(event)) {
               this.listeners.set(event, []);
             }
             this.listeners.get(event)!.push(fn);
+          }
+
+          once(event: string, fn: Function) {
+            if (!this.onceListeners.has(event)) {
+              this.onceListeners.set(event, []);
+            }
+            this.onceListeners.get(event)!.push(fn);
           }
 
           off(event: string, fn: Function) {
@@ -97,6 +199,13 @@ vi.mock('phaser', () => {
                 listeners.splice(index, 1);
               }
             }
+            const onceListeners = this.onceListeners.get(event);
+            if (onceListeners) {
+              const index = onceListeners.indexOf(fn);
+              if (index !== -1) {
+                onceListeners.splice(index, 1);
+              }
+            }
           }
 
           emit(event: string, ...args: any[]) {
@@ -104,10 +213,16 @@ vi.mock('phaser', () => {
             if (listeners) {
               listeners.forEach((fn) => fn(...args));
             }
+            const onceListeners = this.onceListeners.get(event);
+            if (onceListeners) {
+              onceListeners.forEach((fn) => fn(...args));
+              this.onceListeners.delete(event); // Clear once listeners after firing
+            }
           }
 
           removeAllListeners() {
             this.listeners.clear();
+            this.onceListeners.clear();
           }
         },
       },

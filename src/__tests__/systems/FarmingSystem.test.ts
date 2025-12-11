@@ -415,4 +415,164 @@ describe('FarmingSystem', () => {
       expect(tile?.getCrop()).toBeNull();
     });
   });
+
+  describe('Serialization', () => {
+    describe('serialize', () => {
+      it('should serialize empty farm state', () => {
+        const state = farmingSystem.serialize();
+
+        expect(state).toHaveProperty('farmableArea');
+        expect(state).toHaveProperty('tileSize');
+        expect(state).toHaveProperty('tiles');
+        expect(state.tiles).toBeInstanceOf(Array);
+        expect(state.tiles.length).toBeGreaterThan(0); // Has all tiles, even if not tilled
+      });
+
+      it('should serialize tilled tiles', () => {
+        farmingSystem.tillSoil(2, 2);
+        farmingSystem.tillSoil(3, 3);
+
+        const state = farmingSystem.serialize();
+        const tilledTiles = state.tiles.filter((t: any) => t.state === 'TILLED');
+
+        expect(tilledTiles.length).toBeGreaterThanOrEqual(2);
+      });
+
+      it('should serialize watered tiles', () => {
+        farmingSystem.tillSoil(2, 2);
+        farmingSystem.waterTile(2, 2);
+
+        const state = farmingSystem.serialize();
+        const wateredTile = state.tiles.find((t: any) => t.x === 2 && t.y === 2);
+
+        expect(wateredTile).toBeDefined();
+        expect(wateredTile.watered).toBe(true);
+      });
+
+      it('should serialize planted crops with growth stage', () => {
+        farmingSystem.tillSoil(2, 2);
+        farmingSystem.plantCrop(2, 2, SEED_IDS.PARSNIP);
+
+        const state = farmingSystem.serialize();
+        const plantedTile = state.tiles.find((t: any) => t.x === 2 && t.y === 2);
+
+        expect(plantedTile).toBeDefined();
+        expect(plantedTile.state).toBe('PLANTED');
+        expect(plantedTile.crop).toBeDefined();
+        expect(plantedTile.crop.seedId).toBe(SEED_IDS.PARSNIP);
+        expect(plantedTile.crop.growthStage).toBeDefined();
+      });
+
+      it('should serialize crop quality', () => {
+        farmingSystem.tillSoil(2, 2);
+        farmingSystem.plantCrop(2, 2, SEED_IDS.PARSNIP);
+
+        const state = farmingSystem.serialize();
+        const plantedTile = state.tiles.find((t: any) => t.x === 2 && t.y === 2);
+
+        expect(plantedTile.crop.quality).toBeDefined();
+      });
+    });
+
+    describe('deserialize', () => {
+      it('should handle empty state gracefully', () => {
+        expect(() => farmingSystem.deserialize(null)).not.toThrow();
+        expect(() => farmingSystem.deserialize({})).not.toThrow();
+        expect(() => farmingSystem.deserialize({ tiles: null })).not.toThrow();
+      });
+
+      it('should restore tilled tiles', () => {
+        const state = {
+          tiles: [
+            { x: 2, y: 2, state: 'TILLED', watered: false },
+            { x: 3, y: 3, state: 'TILLED', watered: false },
+          ],
+        };
+
+        farmingSystem.deserialize(state);
+
+        const tile1 = farmingSystem.getTileAt(2, 2);
+        const tile2 = farmingSystem.getTileAt(3, 3);
+
+        expect(tile1?.getState()).toBe(TileState.TILLED);
+        expect(tile2?.getState()).toBe(TileState.TILLED);
+      });
+
+      it('should restore watered state', () => {
+        const state = {
+          tiles: [{ x: 2, y: 2, state: 'TILLED', watered: true }],
+        };
+
+        farmingSystem.deserialize(state);
+
+        const tile = farmingSystem.getTileAt(2, 2);
+        expect(tile?.isWatered()).toBe(true);
+      });
+
+      it('should restore planted crops', () => {
+        const state = {
+          tiles: [
+            {
+              x: 2,
+              y: 2,
+              state: 'PLANTED',
+              watered: false,
+              crop: {
+                seedId: SEED_IDS.PARSNIP,
+                growthStage: 2,
+                quality: 'NORMAL',
+              },
+            },
+          ],
+        };
+
+        farmingSystem.deserialize(state);
+
+        const tile = farmingSystem.getTileAt(2, 2);
+        expect(tile?.getState()).toBe(TileState.PLANTED);
+        expect(tile?.getCrop()).toBeDefined();
+        expect(tile?.getCrop()?.getCropData().id).toBe(CROP_IDS.PARSNIP);
+      });
+
+      it('should skip tiles not in farmable area', () => {
+        const state = {
+          tiles: [
+            { x: 100, y: 100, state: 'TILLED', watered: false }, // Outside farmable area
+          ],
+        };
+
+        // Should not throw
+        expect(() => farmingSystem.deserialize(state)).not.toThrow();
+      });
+    });
+
+    describe('Round-Trip', () => {
+      it('should preserve farm state through serialize/deserialize cycle', () => {
+        // Set up a complex farm state
+        farmingSystem.tillSoil(2, 2);
+        farmingSystem.waterTile(2, 2);
+        farmingSystem.tillSoil(3, 3);
+        farmingSystem.plantCrop(3, 3, SEED_IDS.PARSNIP);
+        farmingSystem.tillSoil(4, 4);
+
+        // Serialize
+        const state = farmingSystem.serialize();
+
+        // Create new farming system and deserialize
+        const newFarmingSystem = new FarmingSystem(
+          mockScene,
+          { startX: 2, startY: 2, width: 4, height: 4 },
+          32
+        );
+        newFarmingSystem.deserialize(state);
+
+        // Verify state was restored
+        expect(newFarmingSystem.getTileAt(2, 2)?.getState()).toBe(TileState.TILLED);
+        expect(newFarmingSystem.getTileAt(2, 2)?.isWatered()).toBe(true);
+        expect(newFarmingSystem.getTileAt(3, 3)?.getState()).toBe(TileState.PLANTED);
+        expect(newFarmingSystem.getTileAt(3, 3)?.getCrop()).toBeDefined();
+        expect(newFarmingSystem.getTileAt(4, 4)?.getState()).toBe(TileState.TILLED);
+      });
+    });
+  });
 });
