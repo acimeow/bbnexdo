@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { TimeSystem, TimeData } from '../systems/TimeSystem';
 import { PlayerStats } from '../systems/PlayerStats';
+import { FriendshipSystem } from '../systems/FriendshipSystem';
+import { MascotId, getMascotName, getMascotColor } from '../data/mascots';
 
 export class HUD {
   private scene: Phaser.Scene;
@@ -23,6 +25,15 @@ export class HUD {
   private topRightPanel!: Phaser.GameObjects.Graphics;
   private bottomCenterPanel!: Phaser.GameObjects.Graphics;
 
+  // Friendship indicator elements
+  private friendshipSystem: FriendshipSystem;
+  private friendshipIndicator!: Phaser.GameObjects.Container;
+  private friendshipPanel!: Phaser.GameObjects.Graphics;
+  private friendshipMascotText!: Phaser.GameObjects.Text;
+  private friendshipHeartsText!: Phaser.GameObjects.Text;
+  private friendshipPromptText!: Phaser.GameObjects.Text;
+  private currentNearbyMascot: MascotId | null = null;
+
   // Constants
   private readonly PADDING = 12;
   private readonly PANEL_ALPHA = 0.7;
@@ -34,6 +45,7 @@ export class HUD {
     this.scene = scene;
     this.timeSystem = timeSystem;
     this.playerStats = playerStats;
+    this.friendshipSystem = FriendshipSystem.getInstance();
 
     this.createHUD();
     this.setupEventListeners();
@@ -47,6 +59,7 @@ export class HUD {
     this.createTopLeftPanel();
     this.createTopRightPanel();
     this.createBottomCenterPanel();
+    this.createFriendshipIndicator();
   }
 
   /**
@@ -180,6 +193,107 @@ export class HUD {
     this.energyText.setOrigin(0.5, 0.5);
     this.energyText.setScrollFactor(0);
     this.energyText.setDepth(103);
+  }
+
+  /**
+   * Create friendship indicator (shows when near a mascot)
+   */
+  private createFriendshipIndicator(): void {
+    const canvasWidth = this.scene.scale.width;
+
+    // Create container for friendship indicator
+    this.friendshipIndicator = this.scene.add.container(canvasWidth / 2, 80);
+    this.friendshipIndicator.setScrollFactor(0);
+    this.friendshipIndicator.setDepth(100);
+    this.friendshipIndicator.setVisible(false);
+
+    // Panel background
+    this.friendshipPanel = this.scene.add.graphics();
+    this.friendshipPanel.fillStyle(this.PANEL_COLOR, 0.85);
+    this.friendshipPanel.fillRoundedRect(-100, -30, 200, 60, 10);
+    this.friendshipPanel.lineStyle(2, 0xe74c3c, 0.8);
+    this.friendshipPanel.strokeRoundedRect(-100, -30, 200, 60, 10);
+    this.friendshipIndicator.add(this.friendshipPanel);
+
+    // Mascot name
+    this.friendshipMascotText = this.scene.add.text(0, -18, 'Mascot Name', {
+      fontSize: '14px',
+      color: '#ffffff',
+      fontStyle: 'bold',
+    });
+    this.friendshipMascotText.setOrigin(0.5, 0.5);
+    this.friendshipIndicator.add(this.friendshipMascotText);
+
+    // Hearts display
+    this.friendshipHeartsText = this.scene.add.text(0, 2, '❤❤❤❤❤ Lv.5', {
+      fontSize: '14px',
+      color: '#ff6b6b',
+    });
+    this.friendshipHeartsText.setOrigin(0.5, 0.5);
+    this.friendshipIndicator.add(this.friendshipHeartsText);
+
+    // Press F prompt
+    this.friendshipPromptText = this.scene.add.text(0, 20, 'Press F for details', {
+      fontSize: '11px',
+      color: '#888888',
+    });
+    this.friendshipPromptText.setOrigin(0.5, 0.5);
+    this.friendshipIndicator.add(this.friendshipPromptText);
+  }
+
+  /**
+   * Show friendship indicator for a mascot
+   */
+  public showNearbyMascot(mascotId: MascotId): void {
+    if (this.currentNearbyMascot === mascotId) return;
+
+    this.currentNearbyMascot = mascotId;
+    const friendship = this.friendshipSystem.getFriendship(mascotId);
+    if (!friendship) return;
+
+    // Update mascot name
+    const mascotName = getMascotName(mascotId);
+    this.friendshipMascotText.setText(mascotName);
+
+    // Update hearts display
+    const level = friendship.level;
+    const filledHearts = '❤'.repeat(Math.min(level, 5));
+    const emptyHearts = '♡'.repeat(Math.max(0, 5 - level));
+    const displayLevel = level > 5 ? `+${level - 5}` : '';
+    this.friendshipHeartsText.setText(`${filledHearts}${emptyHearts} Lv.${level}${displayLevel ? ' ' + displayLevel : ''}`);
+
+    // Update panel border color based on mascot
+    const mascotColor = getMascotColor(mascotId);
+    this.friendshipPanel.clear();
+    this.friendshipPanel.fillStyle(this.PANEL_COLOR, 0.85);
+    this.friendshipPanel.fillRoundedRect(-100, -30, 200, 60, 10);
+    this.friendshipPanel.lineStyle(2, mascotColor, 0.8);
+    this.friendshipPanel.strokeRoundedRect(-100, -30, 200, 60, 10);
+
+    // Show indicator
+    this.friendshipIndicator.setVisible(true);
+  }
+
+  /**
+   * Hide friendship indicator
+   */
+  public hideNearbyMascot(): void {
+    this.currentNearbyMascot = null;
+    this.friendshipIndicator.setVisible(false);
+  }
+
+  /**
+   * Check if showing nearby mascot
+   */
+  public isShowingNearbyMascot(): boolean {
+    return this.currentNearbyMascot !== null;
+  }
+
+  /**
+   * Get current nearby mascot
+   */
+  public getNearbyMascot(): MascotId | null {
+    return this.currentNearbyMascot;
   }
 
   /**

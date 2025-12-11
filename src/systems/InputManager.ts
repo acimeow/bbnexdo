@@ -25,6 +25,7 @@ export class InputManager {
   private interactionKey!: Phaser.Input.Keyboard.Key;
   private toolUseKey!: Phaser.Input.Keyboard.Key;
   private toolbarKeys!: Phaser.Input.Keyboard.Key[];
+  private friendshipKey!: Phaser.Input.Keyboard.Key;
 
   private constructor() {}
 
@@ -78,6 +79,9 @@ export class InputManager {
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.FIVE),
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SIX),
     ];
+
+    // Set up friendship menu key (F)
+    this.friendshipKey = scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.F);
   }
 
   /**
@@ -168,6 +172,13 @@ export class InputManager {
   }
 
   /**
+   * Check if the friendship menu key was just pressed (F)
+   */
+  public isFriendshipMenuPressed(): boolean {
+    return Phaser.Input.Keyboard.JustDown(this.friendshipKey);
+  }
+
+  /**
    * Get which toolbar key was just pressed (returns 0-5, or -1 if none)
    */
   public getToolbarKeyPressed(): number {
@@ -199,6 +210,9 @@ export class InputManager {
     }
     if (this.toolbarKeys) {
       this.toolbarKeys.forEach((key) => key.reset());
+    }
+    if (this.friendshipKey) {
+      this.friendshipKey.reset();
     }
   }
 

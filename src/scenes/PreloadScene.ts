@@ -300,6 +300,9 @@ export class PreloadScene extends Phaser.Scene {
 
     // Create mascot portrait sprites
     this.createMascotPortraits();
+
+    // Create heart sprites for friendship UI
+    this.createHeartSprites();
   }
 
   private createToolIcons(): void {
@@ -739,5 +742,164 @@ export class PreloadScene extends Phaser.Scene {
       portraitGraphics.generateTexture(`portrait_${mascotData.id}`, size, size);
       portraitGraphics.destroy();
     }
+  }
+
+  /**
+   * Create heart sprites for friendship UI
+   */
+  private createHeartSprites(): void {
+    const heartSize = 24;
+
+    // Full heart (red)
+    const fullHeartGraphics = this.add.graphics();
+    this.drawHeart(fullHeartGraphics, heartSize, 0xe74c3c, 1);
+    fullHeartGraphics.generateTexture('heart_full', heartSize, heartSize);
+    fullHeartGraphics.destroy();
+
+    // Empty heart (gray outline)
+    const emptyHeartGraphics = this.add.graphics();
+    this.drawHeartOutline(emptyHeartGraphics, heartSize, 0x666666);
+    emptyHeartGraphics.generateTexture('heart_empty', heartSize, heartSize);
+    emptyHeartGraphics.destroy();
+
+    // Half heart (left half red, right half outline)
+    const halfHeartGraphics = this.add.graphics();
+    this.drawHalfHeart(halfHeartGraphics, heartSize, 0xe74c3c);
+    halfHeartGraphics.generateTexture('heart_half', heartSize, heartSize);
+    halfHeartGraphics.destroy();
+
+    // Sparkle heart (for level up effect)
+    const sparkleHeartGraphics = this.add.graphics();
+    this.drawHeartWithSparkle(sparkleHeartGraphics, heartSize, 0xffd700);
+    sparkleHeartGraphics.generateTexture('heart_sparkle', heartSize, heartSize);
+    sparkleHeartGraphics.destroy();
+  }
+
+  /**
+   * Draw a filled heart shape
+   */
+  private drawHeart(
+    graphics: Phaser.GameObjects.Graphics,
+    size: number,
+    color: number,
+    alpha: number
+  ): void {
+    const cx = size / 2;
+    const cy = size / 2;
+    const w = size * 0.45;
+    const h = size * 0.4;
+
+    graphics.fillStyle(color, alpha);
+
+    // Draw heart using two circles and a triangle
+    // Left bump
+    graphics.fillCircle(cx - w / 2, cy - h / 4, w / 2);
+    // Right bump
+    graphics.fillCircle(cx + w / 2, cy - h / 4, w / 2);
+    // Bottom triangle
+    graphics.fillTriangle(
+      cx - w, cy - h / 4 + 2,
+      cx + w, cy - h / 4 + 2,
+      cx, cy + h
+    );
+
+    // Add highlight
+    graphics.fillStyle(0xffffff, 0.3);
+    graphics.fillCircle(cx - w / 2 - 2, cy - h / 4 - 2, w / 4);
+  }
+
+  /**
+   * Draw heart outline
+   */
+  private drawHeartOutline(
+    graphics: Phaser.GameObjects.Graphics,
+    size: number,
+    color: number
+  ): void {
+    const cx = size / 2;
+    const cy = size / 2;
+    const w = size * 0.45;
+    const h = size * 0.4;
+
+    graphics.lineStyle(2, color, 0.6);
+
+    // Draw heart outline using strokes
+    // Left bump
+    graphics.strokeCircle(cx - w / 2, cy - h / 4, w / 2);
+    // Right bump
+    graphics.strokeCircle(cx + w / 2, cy - h / 4, w / 2);
+
+    // Connecting lines to point
+    graphics.beginPath();
+    graphics.moveTo(cx - w, cy - h / 4 + 2);
+    graphics.lineTo(cx, cy + h);
+    graphics.lineTo(cx + w, cy - h / 4 + 2);
+    graphics.strokePath();
+  }
+
+  /**
+   * Draw half-filled heart
+   */
+  private drawHalfHeart(
+    graphics: Phaser.GameObjects.Graphics,
+    size: number,
+    color: number
+  ): void {
+    const cx = size / 2;
+    const cy = size / 2;
+    const w = size * 0.45;
+    const h = size * 0.4;
+
+    // Draw outline first
+    this.drawHeartOutline(graphics, size, 0x666666);
+
+    // Fill left half
+    graphics.fillStyle(color, 1);
+    // Left bump (full)
+    graphics.fillCircle(cx - w / 2, cy - h / 4, w / 2);
+    // Left triangle part
+    graphics.fillTriangle(
+      cx - w, cy - h / 4 + 2,
+      cx, cy - h / 4 + 2,
+      cx, cy + h
+    );
+
+    // Add highlight on left
+    graphics.fillStyle(0xffffff, 0.3);
+    graphics.fillCircle(cx - w / 2 - 2, cy - h / 4 - 2, w / 4);
+  }
+
+  /**
+   * Draw heart with sparkle effect
+   */
+  private drawHeartWithSparkle(
+    graphics: Phaser.GameObjects.Graphics,
+    size: number,
+    color: number
+  ): void {
+    // Draw sparkle/star pattern
+    const cx = size / 2;
+    const cy = size / 2;
+
+    // Main star points
+    graphics.fillStyle(color, 1);
+
+    // Vertical line
+    graphics.fillRect(cx - 1, 0, 2, size);
+    // Horizontal line
+    graphics.fillRect(0, cy - 1, size, 2);
+
+    // Diagonal lines
+    graphics.lineStyle(2, color, 0.8);
+    graphics.beginPath();
+    graphics.moveTo(4, 4);
+    graphics.lineTo(size - 4, size - 4);
+    graphics.moveTo(size - 4, 4);
+    graphics.lineTo(4, size - 4);
+    graphics.strokePath();
+
+    // Center glow
+    graphics.fillStyle(0xffffff, 0.8);
+    graphics.fillCircle(cx, cy, 3);
   }
 }
