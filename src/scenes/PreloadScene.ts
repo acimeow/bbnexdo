@@ -303,6 +303,9 @@ export class PreloadScene extends Phaser.Scene {
 
     // Create heart sprites for friendship UI
     this.createHeartSprites();
+
+    // Create fishing sprites
+    this.createFishingSprites();
   }
 
   private createToolIcons(): void {
@@ -901,5 +904,183 @@ export class PreloadScene extends Phaser.Scene {
     // Center glow
     graphics.fillStyle(0xffffff, 0.8);
     graphics.fillCircle(cx, cy, 3);
+  }
+
+  /**
+   * Create fishing-related sprites
+   */
+  private createFishingSprites(): void {
+    // Bobber sprite (fishing float)
+    const bobberGraphics = this.add.graphics();
+    bobberGraphics.fillStyle(0xff0000, 1); // Red top
+    bobberGraphics.fillCircle(8, 4, 4);
+    bobberGraphics.fillStyle(0xffffff, 1); // White bottom
+    bobberGraphics.fillCircle(8, 10, 4);
+    bobberGraphics.fillStyle(0x333333, 1); // Hook
+    bobberGraphics.fillRect(7, 14, 2, 4);
+    bobberGraphics.generateTexture('bobber', 16, 20);
+    bobberGraphics.destroy();
+
+    // Generic fish icon for minigame
+    const fishIconGraphics = this.add.graphics();
+    // Fish body
+    fishIconGraphics.fillStyle(0x4169e1, 1); // Royal blue
+    fishIconGraphics.fillEllipse(12, 12, 18, 10);
+    // Tail
+    fishIconGraphics.fillTriangle(22, 12, 28, 6, 28, 18);
+    // Eye
+    fishIconGraphics.fillStyle(0xffffff, 1);
+    fishIconGraphics.fillCircle(6, 10, 3);
+    fishIconGraphics.fillStyle(0x000000, 1);
+    fishIconGraphics.fillCircle(6, 10, 1);
+    // Fins
+    fishIconGraphics.fillStyle(0x1e90ff, 1);
+    fishIconGraphics.fillTriangle(10, 6, 14, 2, 14, 6);
+    fishIconGraphics.fillTriangle(10, 18, 14, 18, 14, 22);
+    fishIconGraphics.generateTexture('fish_icon', 32, 24);
+    fishIconGraphics.destroy();
+
+    // Create individual fish sprites (32x32)
+    this.createFishSprite('sardine', 0xc0c0c0, 0xa0a0a0, 'small');
+    this.createFishSprite('anchovy', 0x708090, 0x556b6f, 'small');
+    this.createFishSprite('carp', 0xcd853f, 0xb87333, 'medium');
+    this.createFishSprite('catfish', 0x696969, 0x4a4a4a, 'medium');
+    this.createFishSprite('trout', 0x98fb98, 0xff69b4, 'medium');
+    this.createFishSprite('bass', 0x228b22, 0x006400, 'medium');
+    this.createFishSprite('salmon', 0xfa8072, 0xff6347, 'large');
+    this.createFishSprite('tropical_fish', 0xffd700, 0xff4500, 'small');
+    this.createFishSprite('clownfish', 0xff8c00, 0xffffff, 'small');
+    this.createFishSprite('pufferfish', 0xfff8dc, 0xdaa520, 'medium');
+    this.createFishSprite('red_snapper', 0xdc143c, 0x8b0000, 'large');
+    this.createFishSprite('ice_fish', 0xe0ffff, 0xadd8e6, 'medium');
+    this.createFishSprite('glacier_fish', 0x87ceeb, 0x4682b4, 'large');
+    this.createFishSprite('frost_carp', 0xb0e0e6, 0x5f9ea0, 'medium');
+    this.createFishSprite('deep_sea_fish', 0x191970, 0x000080, 'large');
+    this.createFishSprite('anglerfish', 0x2f4f4f, 0xffd700, 'large');
+    this.createFishSprite('jellyfish', 0xdda0dd, 0xee82ee, 'medium');
+
+    // Legendary fish (more detailed)
+    this.createLegendaryFishSprite('legend_fish', 0xffd700, 0xffa500);
+    this.createLegendaryFishSprite('ocean_king', 0x00ced1, 0xffd700);
+    this.createLegendaryFishSprite('ice_legend', 0xe0ffff, 0x9370db);
+  }
+
+  /**
+   * Create a standard fish sprite
+   */
+  private createFishSprite(
+    id: string,
+    bodyColor: number,
+    accentColor: number,
+    size: 'small' | 'medium' | 'large'
+  ): void {
+    const graphics = this.add.graphics();
+    const spriteSize = 32;
+
+    // Size multipliers
+    const sizeScale = size === 'small' ? 0.6 : size === 'medium' ? 0.8 : 1;
+    const cx = spriteSize / 2;
+    const cy = spriteSize / 2;
+
+    // Body ellipse dimensions
+    const bodyWidth = 22 * sizeScale;
+    const bodyHeight = 12 * sizeScale;
+
+    // Fish body
+    graphics.fillStyle(bodyColor, 1);
+    graphics.fillEllipse(cx - 2, cy, bodyWidth, bodyHeight);
+
+    // Tail
+    const tailSize = 8 * sizeScale;
+    graphics.fillStyle(accentColor, 1);
+    graphics.fillTriangle(
+      cx + bodyWidth / 2 - 4, cy,
+      cx + bodyWidth / 2 + tailSize - 2, cy - tailSize / 2,
+      cx + bodyWidth / 2 + tailSize - 2, cy + tailSize / 2
+    );
+
+    // Top fin
+    graphics.fillStyle(accentColor, 1);
+    graphics.fillTriangle(
+      cx - 4, cy - bodyHeight / 2,
+      cx + 2, cy - bodyHeight / 2 - 4 * sizeScale,
+      cx + 4, cy - bodyHeight / 2
+    );
+
+    // Eye
+    graphics.fillStyle(0xffffff, 1);
+    graphics.fillCircle(cx - bodyWidth / 3, cy - 1, 3 * sizeScale);
+    graphics.fillStyle(0x000000, 1);
+    graphics.fillCircle(cx - bodyWidth / 3, cy - 1, 1.5 * sizeScale);
+
+    // Highlight
+    graphics.fillStyle(0xffffff, 0.3);
+    graphics.fillEllipse(cx - bodyWidth / 4, cy - 2, 4 * sizeScale, 2 * sizeScale);
+
+    graphics.generateTexture(`fish_${id}`, spriteSize, spriteSize);
+    graphics.destroy();
+  }
+
+  /**
+   * Create a legendary fish sprite (more detailed)
+   */
+  private createLegendaryFishSprite(
+    id: string,
+    bodyColor: number,
+    accentColor: number
+  ): void {
+    const graphics = this.add.graphics();
+    const spriteSize = 32;
+    const cx = spriteSize / 2;
+    const cy = spriteSize / 2;
+
+    // Outer glow
+    graphics.fillStyle(accentColor, 0.3);
+    graphics.fillEllipse(cx - 2, cy, 28, 16);
+
+    // Fish body
+    graphics.fillStyle(bodyColor, 1);
+    graphics.fillEllipse(cx - 2, cy, 24, 14);
+
+    // Gradient effect (darker at bottom)
+    graphics.fillStyle(0x000000, 0.2);
+    graphics.fillEllipse(cx - 2, cy + 3, 22, 8);
+
+    // Tail (fancy)
+    graphics.fillStyle(accentColor, 1);
+    graphics.fillTriangle(cx + 8, cy, cx + 16, cy - 8, cx + 16, cy + 8);
+    graphics.fillTriangle(cx + 10, cy, cx + 18, cy - 4, cx + 18, cy + 4);
+
+    // Top fin (elaborate)
+    graphics.fillStyle(accentColor, 1);
+    graphics.fillTriangle(cx - 6, cy - 7, cx - 2, cy - 14, cx + 2, cy - 7);
+    graphics.fillTriangle(cx - 2, cy - 7, cx + 2, cy - 12, cx + 6, cy - 7);
+
+    // Bottom fin
+    graphics.fillTriangle(cx - 2, cy + 7, cx + 2, cy + 12, cx + 6, cy + 7);
+
+    // Eye (larger, more expressive)
+    graphics.fillStyle(0xffffff, 1);
+    graphics.fillCircle(cx - 8, cy - 1, 4);
+    graphics.fillStyle(0x000000, 1);
+    graphics.fillCircle(cx - 8, cy - 1, 2);
+    graphics.fillStyle(0xffffff, 1);
+    graphics.fillCircle(cx - 9, cy - 2, 1);
+
+    // Crown/sparkle effect
+    graphics.fillStyle(0xffffff, 0.8);
+    graphics.fillCircle(cx - 4, cy - 10, 2);
+    graphics.fillCircle(cx + 12, cy - 6, 1.5);
+    graphics.fillCircle(cx + 10, cy + 6, 1.5);
+
+    // Scales pattern
+    graphics.fillStyle(accentColor, 0.4);
+    for (let i = 0; i < 3; i++) {
+      graphics.fillCircle(cx - 4 + i * 5, cy, 2);
+      graphics.fillCircle(cx - 2 + i * 5, cy + 3, 2);
+    }
+
+    graphics.generateTexture(`fish_${id}`, spriteSize, spriteSize);
+    graphics.destroy();
   }
 }

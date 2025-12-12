@@ -6,13 +6,17 @@ import { TimeSystem } from '../systems/TimeSystem';
 import { PlayerStats } from '../systems/PlayerStats';
 import { ToolSystem } from '../systems/ToolSystem';
 import { FarmingSystem } from '../systems/FarmingSystem';
+import { FishingSystem, FishingState, CaughtFish } from '../systems/FishingSystem';
+import { InventorySystem } from '../systems/InventorySystem';
 import { ShippingBin } from '../entities/ShippingBin';
 import { ShippingUI } from '../ui/ShippingUI';
 import { DaySummaryUI } from '../ui/DaySummaryUI';
 import { FastTravelUI } from '../ui/FastTravelUI';
 import { RegionLockUI } from '../ui/RegionLockUI';
+import { FishingMinigame } from '../ui/FishingMinigame';
+import { FishCaughtUI } from '../ui/FishCaughtUI';
 import { TOOL_IDS } from '../data/items';
-import { SEED_IDS } from '../data/crops';
+import { SEED_IDS, CropQuality } from '../data/crops';
 import { MapManager } from '../systems/MapManager';
 import { TransitionZone } from '../entities/TransitionZone';
 import { MapId, SpawnPointId, MapData, ObstaclePattern } from '../data/maps';
@@ -28,11 +32,17 @@ export class GameScene extends Phaser.Scene {
   private playerStats!: PlayerStats;
   private toolSystem!: ToolSystem;
   private farmingSystem?: FarmingSystem; // Optional - not all maps have farms
+  private fishingSystem!: FishingSystem;
+  private inventorySystem!: InventorySystem;
   private shippingBin?: ShippingBin; // Optional - not all maps have shipping bins
+  private mineEntrancePos?: { x: number; y: number }; // Mine entrance position
+  private mineEntranceVisuals: Phaser.GameObjects.GameObject[] = []; // Store visuals for cleanup
   private shippingUI!: ShippingUI;
   private daySummaryUI!: DaySummaryUI;
   private fastTravelUI!: FastTravelUI;
   private regionLockUI!: RegionLockUI;
+  private fishingMinigame!: FishingMinigame;
+  private fishCaughtUI!: FishCaughtUI;
   private interactionPrompt?: Phaser.GameObjects.Text;
 
   // Map management
@@ -59,13 +69,27 @@ export class GameScene extends Phaser.Scene {
 
     // Determine initial map (from scene data or default to VILLAGE)
     const sceneData = this.scene.settings.data as any;
-    const mapId = sceneData?.mapId || MapId.VILLAGE;
+    const fromMine = sceneData?.fromMine || false;
+    const diedInMine = sceneData?.died || false;
+    // When returning from mine, go to the mine entrance spawn point
+    const mapId = fromMine ? (sceneData?.mapId || MapId.MINE) : (sceneData?.mapId || MapId.VILLAGE);
     const spawnId = sceneData?.spawnId || SpawnPointId.DEFAULT;
+
+    if (fromMine) {
+      console.log(`Returned from mine${diedInMine ? ' (died)' : ''}`);
+    }
 
     // Initialize game systems BEFORE loading map
     this.timeSystem = new TimeSystem(this);
     this.playerStats = new PlayerStats(100, 500);
     this.toolSystem = new ToolSystem(this, this.playerStats);
+    this.fishingSystem = new FishingSystem(this);
+
+    // Initialize inventory system with starting items (tools, seeds)
+    // Reset first to ensure clean state, then initialize
+    InventorySystem.reset();
+    this.inventorySystem = InventorySystem.getInstance();
+    this.inventorySystem.initializeStartingItems();
 
     // Start the time system
     this.timeSystem.start();
@@ -95,8 +119,29 @@ export class GameScene extends Phaser.Scene {
     // Connect player to tool system
     this.player.setToolSystem(this.toolSystem);
 
+    // Connect player to fishing system
+    this.player.setFishingSystem(this.fishingSystem);
+
+    // Connect player to inventory system
+    this.player.setInventorySystem(this.inventorySystem);
+
     // Equip hoe as starting tool
     this.toolSystem.equipTool(TOOL_IDS.HOE);
+
+    // Sync InventorySystem selection with ToolSystem
+    this.inventorySystem.events.on('toolbarSelectionChanged', (index: number) => {
+      const toolIds = [
+        TOOL_IDS.HOE,
+        TOOL_IDS.WATERING_CAN,
+        TOOL_IDS.SCYTHE,
+        TOOL_IDS.AXE,
+        TOOL_IDS.PICKAXE,
+        TOOL_IDS.FISHING_ROD,
+      ];
+      if (index < toolIds.length) {
+        this.toolSystem.equipTool(toolIds[index]);
+      }
+    });
 
     // Set up tool system event listeners
     this.setupToolSystemEvents();
@@ -106,6 +151,11 @@ export class GameScene extends Phaser.Scene {
     this.daySummaryUI = new DaySummaryUI(this);
     this.fastTravelUI = new FastTravelUI(this, this.mapManager);
     this.regionLockUI = new RegionLockUI(this);
+    this.fishingMinigame = new FishingMinigame(this);
+    this.fishCaughtUI = new FishCaughtUI(this);
+
+    // Set up fishing system events
+    this.setupFishingSystemEvents();
 
     // Launch UI scene as overlay
     this.scene.launch(GAME_SETTINGS.SCENE_KEYS.UI, {
@@ -155,7 +205,19 @@ export class GameScene extends Phaser.Scene {
 
     // Check for tool use key (Space)
     if (this.inputManager.isToolUsePressed()) {
-      this.player.useTool();
+      // Check if we're in fishing mode
+      if (this.fishingSystem.isFishing()) {
+        // If fish is hooked, try to hook it
+        if (this.fishingSystem.getState() === FishingState.FISH_HOOKED) {
+          this.player.hookFish();
+        }
+      } else if (this.player.hasFishingRodEquipped()) {
+        // Try to start fishing if fishing rod is equipped
+        this.player.tryFishing();
+      } else {
+        // Use regular tool
+        this.player.useTool();
+      }
     }
 
     // Check for toolbar hotkeys (1-6)
@@ -166,8 +228,12 @@ export class GameScene extends Phaser.Scene {
 
     // Check for interaction key (E) - use the stored value
     if (interactionPressed) {
+      // Check if near mine entrance
+      if (this.mineEntrancePos && this.isPlayerNearMineEntrance()) {
+        this.enterMine();
+      }
       // Check if near shipping bin
-      if (this.shippingBin && this.shippingBin.isPlayerNear(this.player.x, this.player.y)) {
+      else if (this.shippingBin && this.shippingBin.isPlayerNear(this.player.x, this.player.y)) {
         this.shippingUI.toggle();
       } else if (this.farmingSystem) {
         // Test planting functionality
@@ -228,6 +294,11 @@ export class GameScene extends Phaser.Scene {
     this.currentMapId = mapId;
     this.mapManager.setCurrentMap(mapId);
 
+    // Update fishing system with current map
+    if (this.fishingSystem) {
+      this.fishingSystem.setCurrentMap(mapId);
+    }
+
     // Create tilemap from map data
     this.createTilemapFromData(mapData);
 
@@ -241,8 +312,21 @@ export class GameScene extends Phaser.Scene {
     this.createSpecialObjects(mapData);
 
     // Create or position player
-    if (!this.player) {
-      // First time - create player
+    // Check if player exists AND has a valid scene reference
+    const playerNeedsCreation = !this.player || !this.player.scene || this.player.scene !== this;
+
+    if (playerNeedsCreation) {
+      // Destroy old player if it exists but is invalid
+      if (this.player) {
+        console.log('Destroying stale player reference');
+        try {
+          this.player.destroy();
+        } catch (e) {
+          // Ignore errors from destroying invalid player
+        }
+      }
+
+      // Create new player
       const spawnPoint = this.mapManager.getSpawnPoint(mapId, spawnId);
       if (!spawnPoint) {
         console.error(`Spawn point not found for map ${mapId}`);
@@ -334,8 +418,10 @@ export class GameScene extends Phaser.Scene {
       console.error('Player not found when setting up camera!');
     }
 
-    // Add entrance fade effect (only on first load)
-    if (!spawnId) {
+    // Add entrance fade effect (on first load or returning from mine)
+    const sceneData = this.scene.settings.data as any;
+    const returningFromMine = sceneData?.fromMine || false;
+    if (!spawnId || returningFromMine) {
       this.cameras.main.fadeIn(500, 0, 0, 0);
     }
 
@@ -518,6 +604,11 @@ export class GameScene extends Phaser.Scene {
       this.shippingBin.destroy();
       this.shippingBin = undefined;
     }
+    this.mineEntrancePos = undefined;
+
+    // Destroy old mine entrance visuals
+    this.mineEntranceVisuals.forEach(visual => visual.destroy());
+    this.mineEntranceVisuals = [];
 
     // Create objects from map data
     mapData.specialObjects?.forEach(objData => {
@@ -526,6 +617,14 @@ export class GameScene extends Phaser.Scene {
           const binX = objData.x * mapData.tileSize + mapData.tileSize / 2;
           const binY = objData.y * mapData.tileSize + mapData.tileSize / 2;
           this.shippingBin = new ShippingBin(this, binX, binY, objData.x, objData.y);
+          break;
+
+        case 'mine_entrance':
+          // Store mine entrance position and create visual
+          const entranceX = objData.x * mapData.tileSize + mapData.tileSize / 2;
+          const entranceY = objData.y * mapData.tileSize + mapData.tileSize / 2;
+          this.mineEntrancePos = { x: entranceX, y: entranceY };
+          this.createMineEntranceVisual(entranceX, entranceY);
           break;
 
         case 'well':
@@ -540,6 +639,63 @@ export class GameScene extends Phaser.Scene {
           // Future: Create readable sign
           break;
       }
+    });
+  }
+
+  private createMineEntranceVisual(x: number, y: number): void {
+    // Create a visual for the mine entrance (dark hole)
+    const entrance = this.add.graphics();
+    entrance.fillStyle(0x1a1a1a, 1);
+    entrance.fillRect(x - 24, y - 16, 48, 32);
+    entrance.fillStyle(0x000000, 1);
+    entrance.fillRect(x - 20, y - 12, 40, 24);
+    entrance.setDepth(2);
+    this.mineEntranceVisuals.push(entrance);
+
+    // Add "MINE" text above entrance
+    const label = this.add.text(x, y - 28, 'MINE', {
+      fontSize: '12px',
+      color: '#ffffff',
+      backgroundColor: '#333333',
+      padding: { x: 4, y: 2 },
+    });
+    label.setOrigin(0.5);
+    label.setDepth(3);
+    this.mineEntranceVisuals.push(label);
+
+    // Add "Press E" prompt
+    const prompt = this.add.text(x, y + 28, 'Press E to enter', {
+      fontSize: '10px',
+      color: '#aaaaaa',
+    });
+    prompt.setOrigin(0.5);
+    prompt.setDepth(3);
+    this.mineEntranceVisuals.push(prompt);
+  }
+
+  private isPlayerNearMineEntrance(): boolean {
+    if (!this.mineEntrancePos) return false;
+    const distance = Phaser.Math.Distance.Between(
+      this.player.x, this.player.y,
+      this.mineEntrancePos.x, this.mineEntrancePos.y
+    );
+    return distance < 48;
+  }
+
+  private enterMine(): void {
+    console.log('Entering the mine...');
+    this.isTransitioning = true;
+
+    // Fade out
+    this.cameras.main.fadeOut(500, 0, 0, 0);
+
+    this.time.delayedCall(500, () => {
+      // Stop UI scene
+      this.scene.stop(GAME_SETTINGS.SCENE_KEYS.UI);
+      // Start mine scene with entrance map info
+      this.scene.start(GAME_SETTINGS.SCENE_KEYS.MINE, {
+        entranceMapId: this.currentMapId,
+      });
     });
   }
 
@@ -942,6 +1098,64 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * Set up fishing system event listeners
+   */
+  private setupFishingSystemEvents(): void {
+    // Update fishing system when map changes
+    this.fishingSystem.setCurrentMap(this.currentMapId);
+
+    // Update time context for fish availability
+    this.timeSystem.events.on('hourChange', (data: { hour: number }) => {
+      const timeData = this.timeSystem.getTimeData();
+      this.fishingSystem.setTimeContext(timeData.season, data.hour);
+    });
+
+    // Set initial time context
+    const initialTimeData = this.timeSystem.getTimeData();
+    this.fishingSystem.setTimeContext(initialTimeData.season, initialTimeData.hour);
+
+    // Start minigame when fish is hooked and player hooks it
+    this.fishingSystem.events.on('startMinigame', (fish: any) => {
+      console.log(`🎣 Starting fishing minigame for: ${fish.name}`);
+      this.fishingMinigame.start(fish, (success: boolean, performance: number) => {
+        this.fishingSystem.onMinigameComplete(success, performance);
+      });
+    });
+
+    // Show caught fish UI
+    this.fishingSystem.events.on('fishCaught', (caughtFish: CaughtFish) => {
+      console.log(`🐟 Caught: ${caughtFish.fish.name} (${caughtFish.size}cm, ${caughtFish.quality})`);
+      this.fishCaughtUI.show(caughtFish, () => {
+        // Add fish to shipping bin for selling
+        // FishQuality and CropQuality have the same values, so we can cast
+        if (this.shippingBin) {
+          this.shippingBin.addItem(
+            caughtFish.fish.id,
+            caughtFish.fish.name,
+            1,
+            caughtFish.quality as unknown as CropQuality,
+            caughtFish.price
+          );
+        }
+      });
+    });
+
+    // Handle fish escape
+    this.fishingSystem.events.on('fishEscaped', (reason: string) => {
+      console.log(`🐟 Fish escaped: ${reason}`);
+    });
+
+    // Log fishing events
+    this.fishingSystem.events.on('fishingStarted', (spot: any) => {
+      console.log(`🎣 Started fishing at: ${spot.name}`);
+    });
+
+    this.fishingSystem.events.on('fishBite', (fish: any) => {
+      console.log(`🎣 Fish bite! Press SPACE to hook: ${fish.name}`);
+    });
+  }
+
+  /**
    * Return to the menu scene
    */
   private returnToMenu(): void {
@@ -954,9 +1168,12 @@ export class GameScene extends Phaser.Scene {
       this.timeSystem.destroy();
       this.playerStats.destroy();
       this.toolSystem.destroy();
+      this.fishingSystem.destroy();
       this.shippingUI.destroy();
       this.daySummaryUI.destroy();
       this.fastTravelUI.destroy();
+      this.fishingMinigame.destroy();
+      this.fishCaughtUI.destroy();
 
       // Stop UI scene
       this.scene.stop(GAME_SETTINGS.SCENE_KEYS.UI);
@@ -964,6 +1181,7 @@ export class GameScene extends Phaser.Scene {
       // Reset managers
       this.inputManager.reset();
       this.mapManager.destroy();
+      InventorySystem.reset();
 
       // Return to menu
       this.scene.start(GAME_SETTINGS.SCENE_KEYS.MENU);

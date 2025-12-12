@@ -1,17 +1,16 @@
 import Phaser from 'phaser';
 import { MascotId, GiftPreference, getGiftPreference } from '../data/mascots';
-import { getItem } from '../data/items';
 import { FriendshipSystem } from './FriendshipSystem';
 import { InventorySystem } from './InventorySystem';
 import { TimeSystem, Season } from './TimeSystem';
-import { EventBus, GameEvent } from './EventBus';
+import { EventBus } from './EventBus';
 import {
   GiftResponse,
   getGiftResponse,
   getBirthdayGiftResponse,
   getAlreadyGiftedResponse,
 } from '../data/giftResponses';
-import { isMascotBirthday, BIRTHDAY_GIFT_MULTIPLIER } from '../data/birthdays';
+import { isMascotBirthday } from '../data/birthdays';
 
 /**
  * Result of a gift giving action
@@ -123,7 +122,7 @@ export class GiftSystem extends Phaser.Events.EventEmitter {
     );
 
     // Consume item from inventory
-    this.inventorySystem.removeItem(itemId, 1);
+    this.inventorySystem.removeItemById(itemId, 1);
 
     // Get appropriate response
     let response: GiftResponse;
@@ -182,11 +181,10 @@ export class GiftSystem extends Phaser.Events.EventEmitter {
   public getGiftableItems(): { itemId: string; quantity: number; name: string }[] {
     const slots = this.inventorySystem.getGiftableItems();
     return slots.map(slot => {
-      const item = getItem(slot.itemId);
       return {
-        itemId: slot.itemId,
+        itemId: slot.item.id,
         quantity: slot.quantity,
-        name: item?.name ?? slot.itemId,
+        name: slot.item.name,
       };
     });
   }

@@ -6,6 +6,7 @@ import {
   getConnection,
   areRegionsConnected,
   TransitionEffect,
+  REGION_CONNECTIONS,
 } from '../data/regionConnections';
 
 /**
@@ -123,11 +124,54 @@ export class MapManager {
   }
 
   /**
-   * Check if map is unlocked
+   * Check if map is unlocked (static flag only)
    */
   public isMapUnlocked(mapId: MapId): boolean {
     const mapData = this.getMapData(mapId);
     return mapData?.unlocked || false;
+  }
+
+  /**
+   * Check if a map is accessible via any connection
+   * Returns true if ANY connection to this map has its requirements met
+   * Used by FastTravelUI to determine fast travel availability
+   */
+  public isMapAccessible(mapId: MapId): boolean {
+    // Maps that are statically unlocked are always accessible
+    if (this.isMapUnlocked(mapId)) return true;
+
+    // Find all connections that lead to this map
+    const connectionsToMap = REGION_CONNECTIONS.filter(
+      conn =>
+        conn.to === mapId ||
+        (conn.bidirectional && conn.from === mapId)
+    );
+
+    // Check if any connection has its requirements met
+    return connectionsToMap.some(conn => this.isUnlockRequirementMet(conn.unlockRequirement));
+  }
+
+  /**
+   * Get the best unlock requirement for a map (most achievable)
+   * Returns the requirement for the connection closest to being unlocked
+   */
+  public getBestUnlockRequirement(mapId: MapId): UnlockRequirement | null {
+    // Find all connections that lead to this map
+    const connectionsToMap = REGION_CONNECTIONS.filter(
+      conn =>
+        conn.to === mapId ||
+        (conn.bidirectional && conn.from === mapId)
+    );
+
+    if (connectionsToMap.length === 0) return null;
+
+    // If any connection is already unlocked, return null
+    if (connectionsToMap.some(conn => this.isUnlockRequirementMet(conn.unlockRequirement))) {
+      return null;
+    }
+
+    // Return the first requirement (could be enhanced to find the "closest" one)
+    return connectionsToMap[0].unlockRequirement;
   }
 
   /**

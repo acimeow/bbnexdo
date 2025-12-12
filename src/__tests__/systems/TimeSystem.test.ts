@@ -167,7 +167,10 @@ describe('TimeSystem', () => {
       timeSystem.events.on('seasonChange', callback);
 
       timeSystem.setSeason('Summer');
-      expect(callback).toHaveBeenCalledWith('Summer');
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({
+        season: 'Summer',
+        previousSeason: 'Spring',
+      }));
     });
   });
 

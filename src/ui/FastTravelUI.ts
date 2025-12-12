@@ -262,13 +262,13 @@ export class FastTravelUI {
       .filter(map => mainRegions.includes(map.id)) // Only main regions
       .filter(map => map.id !== currentMapId) // Can't fast travel to current map
       .map(map => {
-        // For fast travel, check if the map itself is unlocked (not connection-based)
-        const isUnlocked = this.mapManager.isMapUnlocked(map.id);
+        // Check if map is accessible via any connection with met requirements
+        const isAccessible = this.mapManager.isMapAccessible(map.id);
         return {
           mapId: map.id,
           displayName: map.displayName,
-          unlocked: isUnlocked,
-          description: isUnlocked ? 'Click to travel' : 'Locked',
+          unlocked: isAccessible,
+          description: isAccessible ? 'Click to travel' : 'Locked',
         };
       });
   }
@@ -280,18 +280,16 @@ export class FastTravelUI {
     const mapData = this.mapManager.getMapData(mapId);
     if (!mapData) return;
 
-    // For fast travel, check if the map itself is unlocked (not connection-based)
-    // Fast travel bypasses physical connections
-    const isUnlocked = this.mapManager.isMapUnlocked(mapId);
+    // Check if map is accessible via any connection with met requirements
+    const isAccessible = this.mapManager.isMapAccessible(mapId);
 
-    console.log(`🔍 Fast travel to ${mapData.displayName}: unlocked=${isUnlocked}`);
+    console.log(`🔍 Fast travel to ${mapData.displayName}: accessible=${isAccessible}`);
 
-    if (!isUnlocked) {
-      console.log('❌ Fast travel blocked - map is locked');
-      // Map is locked - show lock UI
-      // For now, show a generic message since we don't have connection-based requirements for fast travel
-      const requirement = {
-        type: 'always_unlocked' as any, // Temporary
+    if (!isAccessible) {
+      console.log('❌ Fast travel blocked - requirements not met');
+      // Map is locked - show lock UI with specific requirement
+      const requirement = this.mapManager.getBestUnlockRequirement(mapId) || {
+        type: 'always_unlocked' as any,
         description: `This region is not yet accessible. Explore and meet new friends to unlock it!`,
       };
 

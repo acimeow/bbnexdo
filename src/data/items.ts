@@ -33,6 +33,30 @@ export const TOOL_IDS = {
   FISHING_ROD: 'tool_fishing_rod',
 } as const;
 
+// Seed IDs
+export const SEED_IDS = {
+  PARSNIP: 'seed_parsnip',
+  POTATO: 'seed_potato',
+  CAULIFLOWER: 'seed_cauliflower',
+  MELON: 'seed_melon',
+  TOMATO: 'seed_tomato',
+  BLUEBERRY: 'seed_blueberry',
+  PUMPKIN: 'seed_pumpkin',
+  CORN: 'seed_corn',
+} as const;
+
+// Crop IDs (harvested crops)
+export const CROP_IDS = {
+  PARSNIP: 'crop_parsnip',
+  POTATO: 'crop_potato',
+  CAULIFLOWER: 'crop_cauliflower',
+  MELON: 'crop_melon',
+  TOMATO: 'crop_tomato',
+  BLUEBERRY: 'crop_blueberry',
+  PUMPKIN: 'crop_pumpkin',
+  CORN: 'crop_corn',
+} as const;
+
 // All item definitions
 export const ITEMS: { [key: string]: Item } = {
   // Tools
@@ -103,6 +127,170 @@ export const ITEMS: { [key: string]: Item } = {
     price: 100,
     energyCost: 0, // Fishing uses different mechanics
   },
+
+  // Seeds
+  [SEED_IDS.PARSNIP]: {
+    id: SEED_IDS.PARSNIP,
+    name: 'Parsnip Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in spring. Takes 4 days to grow.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 20,
+  },
+  [SEED_IDS.POTATO]: {
+    id: SEED_IDS.POTATO,
+    name: 'Potato Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in spring. Takes 6 days to grow.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 50,
+  },
+  [SEED_IDS.CAULIFLOWER]: {
+    id: SEED_IDS.CAULIFLOWER,
+    name: 'Cauliflower Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in spring. Takes 12 days to grow.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 80,
+  },
+  [SEED_IDS.MELON]: {
+    id: SEED_IDS.MELON,
+    name: 'Melon Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in summer. Takes 12 days to grow.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 80,
+  },
+  [SEED_IDS.TOMATO]: {
+    id: SEED_IDS.TOMATO,
+    name: 'Tomato Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in summer. Produces multiple harvests.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 50,
+  },
+  [SEED_IDS.BLUEBERRY]: {
+    id: SEED_IDS.BLUEBERRY,
+    name: 'Blueberry Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in summer. Produces multiple harvests.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 80,
+  },
+  [SEED_IDS.PUMPKIN]: {
+    id: SEED_IDS.PUMPKIN,
+    name: 'Pumpkin Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in autumn. Takes 13 days to grow.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 100,
+  },
+  [SEED_IDS.CORN]: {
+    id: SEED_IDS.CORN,
+    name: 'Corn Seeds',
+    type: ItemType.SEED,
+    description: 'Plant these in autumn. Produces multiple harvests.',
+    icon: 'icon_seed',
+    stackable: true,
+    maxStack: 99,
+    price: 150,
+  },
+
+  // Harvested Crops
+  [CROP_IDS.PARSNIP]: {
+    id: CROP_IDS.PARSNIP,
+    name: 'Parsnip',
+    type: ItemType.CROP,
+    description: 'A spring vegetable with a mild, sweet flavor.',
+    icon: 'icon_parsnip',
+    stackable: true,
+    maxStack: 99,
+    price: 35,
+  },
+  [CROP_IDS.POTATO]: {
+    id: CROP_IDS.POTATO,
+    name: 'Potato',
+    type: ItemType.CROP,
+    description: 'A versatile vegetable loved by many.',
+    icon: 'icon_potato',
+    stackable: true,
+    maxStack: 99,
+    price: 80,
+  },
+  [CROP_IDS.CAULIFLOWER]: {
+    id: CROP_IDS.CAULIFLOWER,
+    name: 'Cauliflower',
+    type: ItemType.CROP,
+    description: 'A valuable spring crop with delicate flavor.',
+    icon: 'icon_cauliflower',
+    stackable: true,
+    maxStack: 99,
+    price: 175,
+  },
+  [CROP_IDS.MELON]: {
+    id: CROP_IDS.MELON,
+    name: 'Melon',
+    type: ItemType.CROP,
+    description: 'A sweet and refreshing summer fruit.',
+    icon: 'icon_melon',
+    stackable: true,
+    maxStack: 99,
+    price: 250,
+  },
+  [CROP_IDS.TOMATO]: {
+    id: CROP_IDS.TOMATO,
+    name: 'Tomato',
+    type: ItemType.CROP,
+    description: 'A versatile summer produce.',
+    icon: 'icon_tomato',
+    stackable: true,
+    maxStack: 99,
+    price: 60,
+  },
+  [CROP_IDS.BLUEBERRY]: {
+    id: CROP_IDS.BLUEBERRY,
+    name: 'Blueberry',
+    type: ItemType.CROP,
+    description: 'Small, sweet, and full of antioxidants.',
+    icon: 'icon_blueberry',
+    stackable: true,
+    maxStack: 99,
+    price: 50,
+  },
+  [CROP_IDS.PUMPKIN]: {
+    id: CROP_IDS.PUMPKIN,
+    name: 'Pumpkin',
+    type: ItemType.CROP,
+    description: 'A large autumn crop perfect for pies.',
+    icon: 'icon_pumpkin',
+    stackable: true,
+    maxStack: 99,
+    price: 320,
+  },
+  [CROP_IDS.CORN]: {
+    id: CROP_IDS.CORN,
+    name: 'Corn',
+    type: ItemType.CROP,
+    description: 'Golden ears of sweet corn.',
+    icon: 'icon_corn',
+    stackable: true,
+    maxStack: 99,
+    price: 50,
+  },
 };
 
 // Helper function to get item by ID
@@ -119,4 +307,20 @@ export function isTool(itemId: string): boolean {
 // Get all tools
 export function getAllTools(): Item[] {
   return Object.values(ITEMS).filter((item) => item.type === ItemType.TOOL);
+}
+
+// Helper function to check if item is a seed
+export function isSeed(itemId: string): boolean {
+  const item = getItem(itemId);
+  return item?.type === ItemType.SEED;
+}
+
+// Get all seeds
+export function getAllSeeds(): Item[] {
+  return Object.values(ITEMS).filter((item) => item.type === ItemType.SEED);
+}
+
+// Get all crops
+export function getAllCrops(): Item[] {
+  return Object.values(ITEMS).filter((item) => item.type === ItemType.CROP);
 }

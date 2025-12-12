@@ -224,6 +224,11 @@ describe('GiftSystem', () => {
   describe('getGiftableItems', () => {
     it('should return list of giftable items', () => {
       const giftSystem = GiftSystem.getInstance();
+      const inventory = InventorySystem.getInstance();
+
+      // Add some giftable items first
+      inventory.addItem('test_gift', 3);
+      inventory.addItem('another_gift', 1);
 
       const items = giftSystem.getGiftableItems();
 
@@ -237,6 +242,10 @@ describe('GiftSystem', () => {
   describe('hasGiftableItems', () => {
     it('should return true when inventory has giftable items', () => {
       const giftSystem = GiftSystem.getInstance();
+      const inventory = InventorySystem.getInstance();
+
+      // Add a giftable item first
+      inventory.addItem('test_gift', 1);
 
       expect(giftSystem.hasGiftableItems()).toBe(true);
     });
@@ -256,7 +265,9 @@ describe('GiftSystem', () => {
       const giftSystem = GiftSystem.getInstance();
       const inventory = InventorySystem.getInstance();
 
-      // Dalring loves donuts
+      // Add donut to inventory first - Dalring loves donuts
+      inventory.addItem('donut', 1);
+
       const result = giftSystem.giveGift(MascotId.DALRING, 'donut');
 
       expect(result.success).toBe(true);
@@ -268,7 +279,9 @@ describe('GiftSystem', () => {
       const giftSystem = GiftSystem.getInstance();
       const inventory = InventorySystem.getInstance();
 
-      // Samhani loves weird items
+      // Add weird_item to inventory first - Samhani loves weird items
+      inventory.addItem('weird_item', 1);
+
       const result = giftSystem.giveGift(MascotId.SAMHANI, 'weird_item');
 
       expect(result.success).toBe(true);

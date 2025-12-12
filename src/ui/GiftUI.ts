@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { GiftSystem } from '../systems/GiftSystem';
-import { InventorySystem, InventorySlot } from '../systems/InventorySystem';
 import { getItem } from '../data/items';
 import { MascotId, getMascotName } from '../data/mascots';
 
@@ -10,7 +9,6 @@ import { MascotId, getMascotName } from '../data/mascots';
  */
 export class GiftUI extends Phaser.GameObjects.Container {
   private giftSystem: GiftSystem;
-  private inventorySystem: InventorySystem;
 
   // Current mascot
   private currentMascotId: MascotId | null = null;
@@ -40,7 +38,6 @@ export class GiftUI extends Phaser.GameObjects.Container {
     scene.add.existing(this);
 
     this.giftSystem = GiftSystem.getInstance();
-    this.inventorySystem = InventorySystem.getInstance();
 
     this.createUI();
 

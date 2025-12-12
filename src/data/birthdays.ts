@@ -15,27 +15,27 @@ export interface Birthday {
 export const MASCOT_BIRTHDAYS: Record<MascotId, Birthday> = {
   [MascotId.CATBBI]: {
     day: 7,
-    season: 'Spring',
+    season: Season.SPRING,
   },
   [MascotId.DALRING]: {
     day: 14,
-    season: 'Summer',
+    season: Season.SUMMER,
   },
   [MascotId.MYNGMYNG]: {
     day: 28,
-    season: 'Summer',
+    season: Season.SUMMER,
   },
   [MascotId.HANTATPUNG]: {
     day: 10,
-    season: 'Autumn',
+    season: Season.AUTUMN,
   },
   [MascotId.SAMHANI]: {
     day: 1,
-    season: 'Mystic',
+    season: Season.MYSTIC,
   },
   [MascotId.WOONBABY]: {
     day: 25,
-    season: 'Winter',
+    season: Season.WINTER,
   },
 };
 
@@ -78,7 +78,7 @@ export function getNextBirthday(
   currentDay: number,
   currentSeason: Season
 ): { mascotId: MascotId; daysUntil: number } | null {
-  const seasons: Season[] = ['Spring', 'Summer', 'Autumn', 'Winter', 'Mystic', 'Dream'];
+  const seasons: Season[] = [Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER, Season.MYSTIC, Season.DREAM];
   const currentSeasonIndex = seasons.indexOf(currentSeason);
 
   let minDays = Infinity;

@@ -117,6 +117,15 @@ vi.mock('phaser', () => {
         };
         add = {
           existing: vi.fn((obj: any) => obj),
+          text: vi.fn((_x: number, _y: number, _text: string, _style?: any) => ({
+            setOrigin: vi.fn().mockReturnThis(),
+            setDepth: vi.fn().mockReturnThis(),
+            setVisible: vi.fn().mockReturnThis(),
+            setText: vi.fn().mockReturnThis(),
+            setColor: vi.fn().mockReturnThis(),
+            setPosition: vi.fn().mockReturnThis(),
+            destroy: vi.fn(),
+          })),
         };
         physics = {
           add: {
@@ -131,6 +140,7 @@ vi.mock('phaser', () => {
                   }),
                   setSize: vi.fn(),
                   setOffset: vi.fn(),
+                  setImmovable: vi.fn(),
                 };
               }
               return obj;
@@ -159,6 +169,7 @@ vi.mock('phaser', () => {
         Arcade: {
           Body: class MockBody {
             velocity = { x: 0, y: 0 };
+            immovable = false;
             setVelocity(x: number, y: number) {
               this.velocity.x = x;
               this.velocity.y = y;
@@ -167,6 +178,10 @@ vi.mock('phaser', () => {
               return this;
             }
             setOffset(_x: number, _y: number) {
+              return this;
+            }
+            setImmovable(immovable: boolean) {
+              this.immovable = immovable;
               return this;
             }
           },

@@ -2,17 +2,24 @@ import Phaser from 'phaser';
 import { TimeSystem, TimeData } from '../systems/TimeSystem';
 import { PlayerStats } from '../systems/PlayerStats';
 import { FriendshipSystem } from '../systems/FriendshipSystem';
+import { WeatherSystem } from '../systems/WeatherSystem';
 import { MascotId, getMascotName, getMascotColor } from '../data/mascots';
+import { getSeasonData, Season } from '../data/seasons';
 
 export class HUD {
   private scene: Phaser.Scene;
   private timeSystem: TimeSystem;
   private playerStats: PlayerStats;
+  private weatherSystem: WeatherSystem | null = null;
 
   // Text elements
   private dayText!: Phaser.GameObjects.Text;
+  private dayOfWeekText!: Phaser.GameObjects.Text;
   private seasonText!: Phaser.GameObjects.Text;
+  private seasonIconText!: Phaser.GameObjects.Text;
   private timeText!: Phaser.GameObjects.Text;
+  private timeOfDayText!: Phaser.GameObjects.Text;
+  private weatherText!: Phaser.GameObjects.Text;
   private moneyText!: Phaser.GameObjects.Text;
 
   // Energy bar elements
@@ -41,15 +48,25 @@ export class HUD {
   private readonly ENERGY_BAR_WIDTH = 200;
   private readonly ENERGY_BAR_HEIGHT = 24;
 
-  constructor(scene: Phaser.Scene, timeSystem: TimeSystem, playerStats: PlayerStats) {
+  constructor(scene: Phaser.Scene, timeSystem: TimeSystem, playerStats: PlayerStats, weatherSystem?: WeatherSystem) {
     this.scene = scene;
     this.timeSystem = timeSystem;
     this.playerStats = playerStats;
+    this.weatherSystem = weatherSystem || null;
     this.friendshipSystem = FriendshipSystem.getInstance();
 
     this.createHUD();
     this.setupEventListeners();
     this.updateAll();
+  }
+
+  /**
+   * Set weather system (can be added after construction)
+   */
+  public setWeatherSystem(weatherSystem: WeatherSystem): void {
+    this.weatherSystem = weatherSystem;
+    this.weatherSystem.events.on('weatherChanged', this.updateWeather, this);
+    this.updateWeather();
   }
 
   /**
@@ -63,7 +80,7 @@ export class HUD {
   }
 
   /**
-   * Create top-left panel (Day, Season, Time)
+   * Create top-left panel (Day, Season, Time, Weather)
    */
   private createTopLeftPanel(): void {
     const x = this.PADDING;
@@ -74,7 +91,7 @@ export class HUD {
     this.topLeftPanel.setScrollFactor(0);
     this.topLeftPanel.setDepth(100);
 
-    // Day text
+    // Day text with day of week
     this.dayText = this.scene.add.text(x + 10, y + 8, 'Day 1', {
       fontSize: '18px',
       color: '#ffffff',
@@ -84,8 +101,25 @@ export class HUD {
     this.dayText.setScrollFactor(0);
     this.dayText.setDepth(101);
 
+    // Day of week text (next to day)
+    this.dayOfWeekText = this.scene.add.text(x + 70, y + 10, 'Monday', {
+      fontSize: '14px',
+      color: '#aaaaaa',
+      fontFamily: 'Arial',
+    });
+    this.dayOfWeekText.setScrollFactor(0);
+    this.dayOfWeekText.setDepth(101);
+
+    // Season icon
+    this.seasonIconText = this.scene.add.text(x + 10, y + 32, '', {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+    });
+    this.seasonIconText.setScrollFactor(0);
+    this.seasonIconText.setDepth(101);
+
     // Season text
-    this.seasonText = this.scene.add.text(x + 10, y + 32, 'Spring', {
+    this.seasonText = this.scene.add.text(x + 30, y + 32, 'Spring', {
       fontSize: '16px',
       color: '#90ee90',
       fontFamily: 'Arial',
@@ -98,13 +132,32 @@ export class HUD {
       fontSize: '16px',
       color: '#ffd700',
       fontFamily: 'Arial',
+      fontStyle: 'bold',
     });
     this.timeText.setScrollFactor(0);
     this.timeText.setDepth(101);
 
-    // Draw panel background
-    const panelWidth = Math.max(this.dayText.width, this.seasonText.width, this.timeText.width) + 20;
-    const panelHeight = 76;
+    // Time of day text (next to time)
+    this.timeOfDayText = this.scene.add.text(x + 90, y + 56, 'Dawn', {
+      fontSize: '12px',
+      color: '#888888',
+      fontFamily: 'Arial',
+    });
+    this.timeOfDayText.setScrollFactor(0);
+    this.timeOfDayText.setDepth(101);
+
+    // Weather text with icon
+    this.weatherText = this.scene.add.text(x + 10, y + 76, 'Sunny', {
+      fontSize: '14px',
+      color: '#87ceeb',
+      fontFamily: 'Arial',
+    });
+    this.weatherText.setScrollFactor(0);
+    this.weatherText.setDepth(101);
+
+    // Draw panel background (taller to accommodate weather)
+    const panelWidth = 150;
+    const panelHeight = 98;
     this.drawPanel(this.topLeftPanel, x, y, panelWidth, panelHeight);
   }
 
@@ -325,6 +378,11 @@ export class HUD {
     // Listen to stat changes
     this.playerStats.events.on('energyChange', this.updateEnergy, this);
     this.playerStats.events.on('moneyChange', this.updateMoney, this);
+
+    // Listen to weather changes
+    if (this.weatherSystem) {
+      this.weatherSystem.events.on('weatherChanged', this.updateWeather, this);
+    }
   }
 
   /**
@@ -335,41 +393,51 @@ export class HUD {
     const statsData = this.playerStats.getStatsData();
 
     this.dayText.setText(`Day ${timeData.day}`);
+    this.dayOfWeekText.setText(timeData.dayOfWeekName);
     this.seasonText.setText(timeData.season);
     this.timeText.setText(this.timeSystem.getTimeString());
+    this.timeOfDayText.setText(timeData.timeOfDay);
     this.moneyText.setText(`$ ${statsData.money}`);
     this.updateEnergyBar(statsData.energy, statsData.maxEnergy);
 
-    // Update season color
-    this.updateSeasonColor(timeData.season);
+    // Update season color and icon
+    this.updateSeasonDisplay(timeData.season);
+
+    // Update weather
+    this.updateWeather();
   }
 
   /**
    * Update time display
    */
-  private updateTime(_timeData: TimeData): void {
+  private updateTime(timeData: TimeData): void {
     this.timeText.setText(this.timeSystem.getTimeString());
+    this.timeOfDayText.setText(timeData.timeOfDay);
+
+    // Update time of day color
+    this.updateTimeOfDayColor(timeData.timeOfDay);
   }
 
   /**
    * Update day display
    */
-  private updateDay(day: number): void {
-    this.dayText.setText(`Day ${day}`);
+  private updateDay(data: { day: number; dayOfWeekName: string }): void {
+    this.dayText.setText(`Day ${data.day}`);
+    this.dayOfWeekText.setText(data.dayOfWeekName);
   }
 
   /**
    * Update season display
    */
-  private updateSeason(season: string): void {
-    this.seasonText.setText(season);
-    this.updateSeasonColor(season);
+  private updateSeason(data: { season: Season }): void {
+    this.seasonText.setText(data.season);
+    this.updateSeasonDisplay(data.season);
   }
 
   /**
-   * Update season color based on current season
+   * Update season color and icon based on current season
    */
-  private updateSeasonColor(season: string): void {
+  private updateSeasonDisplay(season: Season | string): void {
     const seasonColors: { [key: string]: string } = {
       Spring: '#90ee90',
       Summer: '#ffd700',
@@ -380,6 +448,53 @@ export class HUD {
     };
 
     this.seasonText.setColor(seasonColors[season] || '#ffffff');
+
+    // Update season icon
+    try {
+      const seasonData = getSeasonData(season as Season);
+      this.seasonIconText.setText(seasonData.icon);
+    } catch {
+      this.seasonIconText.setText('');
+    }
+  }
+
+  /**
+   * Update time of day color
+   */
+  private updateTimeOfDayColor(timeOfDay: string): void {
+    const timeColors: { [key: string]: string } = {
+      Dawn: '#ff9966',
+      Morning: '#ffff99',
+      Afternoon: '#ffffff',
+      Evening: '#ff6633',
+      Night: '#6666aa',
+      Midnight: '#333366',
+    };
+
+    this.timeOfDayText.setColor(timeColors[timeOfDay] || '#888888');
+  }
+
+  /**
+   * Update weather display
+   */
+  private updateWeather(): void {
+    if (this.weatherSystem) {
+      const weatherData = this.weatherSystem.getWeatherData();
+      this.weatherText.setText(`${weatherData.icon} ${weatherData.displayName}`);
+
+      // Update weather color based on type
+      const weatherColors: { [key: string]: string } = {
+        sunny: '#ffd700',
+        cloudy: '#aaaaaa',
+        rainy: '#6699cc',
+        stormy: '#666699',
+        snowy: '#ffffff',
+        foggy: '#999999',
+      };
+      this.weatherText.setColor(weatherColors[weatherData.type] || '#87ceeb');
+    } else {
+      this.weatherText.setText('');
+    }
   }
 
   /**
@@ -441,5 +556,9 @@ export class HUD {
     this.timeSystem.events.off('seasonChange', this.updateSeason, this);
     this.playerStats.events.off('energyChange', this.updateEnergy, this);
     this.playerStats.events.off('moneyChange', this.updateMoney, this);
+
+    if (this.weatherSystem) {
+      this.weatherSystem.events.off('weatherChanged', this.updateWeather, this);
+    }
   }
 }

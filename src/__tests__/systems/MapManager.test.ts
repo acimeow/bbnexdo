@@ -456,4 +456,203 @@ describe('MapManager', () => {
       expect(effect).toBeNull();
     });
   });
+
+  describe('Map Accessibility (Fast Travel)', () => {
+    describe('isMapAccessible', () => {
+      it('should return true for statically unlocked maps', () => {
+        expect(mapManager.isMapAccessible(MapId.VILLAGE)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.NEXDO_CITY)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.MINE)).toBe(true);
+      });
+
+      it('should return true for Shelly Island (Dalring friendship 3 set by default)', () => {
+        // Default test setup has Dalring at level 3
+        expect(mapManager.getFriendshipLevel('dalring')).toBe(3);
+        expect(mapManager.isMapAccessible(MapId.SHELLY_ISLAND)).toBe(true);
+      });
+
+      it('should return false for Misty Jungle without Hantatpung friendship', () => {
+        expect(mapManager.getFriendshipLevel('hantatpung')).toBe(0);
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(false);
+      });
+
+      it('should return true for Misty Jungle after meeting friendship requirement', () => {
+        mapManager.setFriendshipLevel('hantatpung', 5);
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(true);
+      });
+
+      it('should return false for Snowman Kingdom without Woonbaby friendship', () => {
+        expect(mapManager.getFriendshipLevel('woonbaby')).toBe(0);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(false);
+      });
+
+      it('should return true for Snowman Kingdom after meeting friendship requirement', () => {
+        mapManager.setFriendshipLevel('woonbaby', 7);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+      });
+
+      it('should return true for Snowman Kingdom via mountain path story event', () => {
+        // Snowman Kingdom can also be accessed via Misty Jungle with mountain_path_opened event
+        mapManager.completeEvent('mountain_path_opened');
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+      });
+
+      it('should return false for Underwater Kingdom without diving gear', () => {
+        expect(mapManager.hasItem('diving_gear')).toBe(false);
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(false);
+      });
+
+      it('should return true for Underwater Kingdom after getting diving gear', () => {
+        mapManager.unlockItem('diving_gear');
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(true);
+      });
+
+      it('should check all possible connections to a map', () => {
+        // Snowman Kingdom has two connections:
+        // 1. From Nexdo City (requires Woonbaby friendship 7)
+        // 2. From Misty Jungle (requires mountain_path_opened event)
+
+        // Neither requirement met
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(false);
+
+        // Only story event met (should unlock via Misty Jungle connection)
+        mapManager.completeEvent('mountain_path_opened');
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+
+        // Reset and test friendship path
+        MapManager.reset();
+        mapManager = MapManager.getInstance();
+
+        // Only friendship met (should unlock via Nexdo City connection)
+        mapManager.setFriendshipLevel('woonbaby', 7);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+      });
+    });
+
+    describe('getBestUnlockRequirement', () => {
+      it('should return null for statically unlocked maps', () => {
+        expect(mapManager.getBestUnlockRequirement(MapId.VILLAGE)).toBeNull();
+        expect(mapManager.getBestUnlockRequirement(MapId.NEXDO_CITY)).toBeNull();
+      });
+
+      it('should return null for maps that are already accessible', () => {
+        // Shelly Island is accessible (Dalring level 3 by default)
+        expect(mapManager.getBestUnlockRequirement(MapId.SHELLY_ISLAND)).toBeNull();
+      });
+
+      it('should return friendship requirement for Misty Jungle', () => {
+        const requirement = mapManager.getBestUnlockRequirement(MapId.MISTY_JUNGLE);
+        expect(requirement).not.toBeNull();
+        expect(requirement?.type).toBe('friendship');
+        expect(requirement?.mascotId).toBe('hantatpung');
+        expect(requirement?.friendshipLevel).toBe(5);
+      });
+
+      it('should return friendship requirement for Snowman Kingdom', () => {
+        const requirement = mapManager.getBestUnlockRequirement(MapId.SNOWMAN_KINGDOM);
+        expect(requirement).not.toBeNull();
+        // First connection found is from Nexdo City (friendship)
+        expect(requirement?.type).toBe('friendship');
+        expect(requirement?.mascotId).toBe('woonbaby');
+        expect(requirement?.friendshipLevel).toBe(7);
+      });
+
+      it('should return item requirement for Underwater Kingdom', () => {
+        const requirement = mapManager.getBestUnlockRequirement(MapId.UNDERWATER_KINGDOM);
+        expect(requirement).not.toBeNull();
+        expect(requirement?.type).toBe('item');
+        expect(requirement?.itemId).toBe('diving_gear');
+      });
+
+      it('should return null after requirement is met', () => {
+        // Before meeting requirement
+        expect(mapManager.getBestUnlockRequirement(MapId.MISTY_JUNGLE)).not.toBeNull();
+
+        // After meeting requirement
+        mapManager.setFriendshipLevel('hantatpung', 5);
+        expect(mapManager.getBestUnlockRequirement(MapId.MISTY_JUNGLE)).toBeNull();
+      });
+    });
+
+    describe('Integration: Progression Flow', () => {
+      it('should unlock Misty Jungle when Hantatpung friendship reaches 5', () => {
+        // Initial state
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(false);
+
+        // Progress friendship
+        mapManager.setFriendshipLevel('hantatpung', 3);
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(false);
+
+        mapManager.setFriendshipLevel('hantatpung', 5);
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(true);
+      });
+
+      it('should unlock Snowman Kingdom when Woonbaby friendship reaches 7', () => {
+        // Initial state
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(false);
+
+        // Progress friendship
+        mapManager.setFriendshipLevel('woonbaby', 5);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(false);
+
+        mapManager.setFriendshipLevel('woonbaby', 7);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+      });
+
+      it('should unlock Underwater Kingdom when diving gear is obtained', () => {
+        // Initial state
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(false);
+
+        // Get diving gear
+        mapManager.unlockItem('diving_gear');
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(true);
+      });
+
+      it('should properly track full kingdom progression', () => {
+        // Start: Only Village, Nexdo City, Mine, and Shelly Island accessible
+        expect(mapManager.isMapAccessible(MapId.VILLAGE)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.NEXDO_CITY)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.MINE)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.SHELLY_ISLAND)).toBe(true); // Dalring 3 by default
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(false);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(false);
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(false);
+
+        // Unlock Misty Jungle via Hantatpung friendship
+        mapManager.setFriendshipLevel('hantatpung', 5);
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(false); // Still locked
+
+        // Unlock Snowman Kingdom via Woonbaby friendship
+        mapManager.setFriendshipLevel('woonbaby', 7);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+
+        // Unlock Underwater Kingdom via diving gear
+        mapManager.unlockItem('diving_gear');
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(true);
+
+        // All kingdoms now accessible
+        expect(mapManager.isMapAccessible(MapId.MISTY_JUNGLE)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+        expect(mapManager.isMapAccessible(MapId.UNDERWATER_KINGDOM)).toBe(true);
+      });
+
+      it('should distinguish between isMapAccessible and canTransition', () => {
+        // isMapAccessible checks if ANY connection has requirements met (for fast travel)
+        // canTransition checks if a SPECIFIC physical transition is possible
+
+        // Snowman Kingdom via Woonbaby
+        mapManager.setFriendshipLevel('woonbaby', 7);
+
+        // Fast travel should work
+        expect(mapManager.isMapAccessible(MapId.SNOWMAN_KINGDOM)).toBe(true);
+
+        // Physical transition from City should work
+        expect(mapManager.canTransition(MapId.NEXDO_CITY, MapId.SNOWMAN_KINGDOM)).toBe(true);
+
+        // Physical transition from Misty Jungle should NOT work (story event not complete)
+        expect(mapManager.canTransition(MapId.MISTY_JUNGLE, MapId.SNOWMAN_KINGDOM)).toBe(false);
+      });
+    });
+  });
 });

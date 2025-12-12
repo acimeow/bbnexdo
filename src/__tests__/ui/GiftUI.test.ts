@@ -561,8 +561,12 @@ describe('GiftUI', () => {
     });
 
     it('should create item slots when inventory has items', () => {
+      const inventory = InventorySystem.getInstance();
+      // Add items to inventory first
+      inventory.addItem('test_gift', 3);
+      inventory.addItem('another_gift', 1);
+
       giftUI.show(MascotId.CATBBI);
-      // InventorySystem has starting items
       expect(giftUI.getItemSlots().length).toBeGreaterThan(0);
     });
 
@@ -583,6 +587,10 @@ describe('GiftUI', () => {
     });
 
     it('should show confirm button when items exist', () => {
+      const inventory = InventorySystem.getInstance();
+      // Add items to inventory first
+      inventory.addItem('test_gift', 1);
+
       giftUI.show(MascotId.CATBBI);
       expect(giftUI.isConfirmButtonVisible()).toBe(true);
     });
@@ -625,6 +633,10 @@ describe('GiftUI', () => {
 
   describe('item selection', () => {
     beforeEach(() => {
+      const inventory = InventorySystem.getInstance();
+      // Add items to inventory before showing UI
+      inventory.addItem('test_gift', 5);
+      inventory.addItem('another_gift', 3);
       giftUI.show(MascotId.CATBBI);
     });
 
@@ -681,13 +693,15 @@ describe('GiftUI', () => {
 
   describe('item slots', () => {
     it('should store itemId in slot data', () => {
+      const inventory = InventorySystem.getInstance();
+      inventory.addItem('test_gift', 1);
+
       giftUI.show(MascotId.CATBBI);
       const slots = giftUI.getItemSlots();
-      if (slots.length > 0) {
-        const itemId = slots[0].getData('itemId');
-        expect(typeof itemId).toBe('string');
-        expect(itemId.length).toBeGreaterThan(0);
-      }
+      expect(slots.length).toBeGreaterThan(0);
+      const itemId = slots[0].getData('itemId');
+      expect(typeof itemId).toBe('string');
+      expect(itemId.length).toBeGreaterThan(0);
     });
 
     it('should truncate long item names', () => {
@@ -702,6 +716,9 @@ describe('GiftUI', () => {
     });
 
     it('should clear slots when hiding', () => {
+      const inventory = InventorySystem.getInstance();
+      inventory.addItem('test_gift', 1);
+
       giftUI.show(MascotId.CATBBI);
       expect(giftUI.getItemSlots().length).toBeGreaterThan(0);
 
@@ -710,6 +727,9 @@ describe('GiftUI', () => {
     });
 
     it('should clear old slots when showing for different mascot', () => {
+      const inventory = InventorySystem.getInstance();
+      inventory.addItem('test_gift', 1);
+
       giftUI.show(MascotId.CATBBI);
       const initialSlotCount = giftUI.getItemSlots().length;
 
@@ -812,6 +832,9 @@ describe('GiftUI', () => {
 
   describe('cleanup', () => {
     it('should clear item slots on destroy', () => {
+      const inventory = InventorySystem.getInstance();
+      inventory.addItem('test_gift', 1);
+
       giftUI.show(MascotId.CATBBI);
       expect(giftUI.getItemSlots().length).toBeGreaterThan(0);
 
@@ -862,6 +885,12 @@ describe('GiftUI', () => {
   });
 
   describe('inventory with items', () => {
+    beforeEach(() => {
+      const inventory = InventorySystem.getInstance();
+      inventory.addItem('test_gift', 3);
+      inventory.addItem('another_gift', 2);
+    });
+
     it('should hide "No items to gift!" message', () => {
       giftUI.show(MascotId.CATBBI);
       expect(giftUI.isNoItemsTextVisible()).toBe(false);

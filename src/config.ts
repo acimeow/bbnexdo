@@ -32,6 +32,7 @@ export const GAME_SETTINGS = {
     MENU: 'MenuScene',
     GAME: 'GameScene',
     UI: 'UIScene',
+    MINE: 'MineScene',
   },
   ASSET_KEYS: {
     LOGO: 'logo',

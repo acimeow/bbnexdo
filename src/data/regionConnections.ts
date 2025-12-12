@@ -59,6 +59,18 @@ export const REGION_CONNECTIONS: RegionConnection[] = [
     bidirectional: true,
   },
 
+  // Village ↔ Mine (Walk, always available)
+  {
+    from: MapId.VILLAGE,
+    to: MapId.MINE,
+    transitionEffect: TransitionEffect.WALK,
+    unlockRequirement: {
+      type: UnlockType.ALWAYS_UNLOCKED,
+      description: 'Always accessible',
+    },
+    bidirectional: true,
+  },
+
   // Village ↔ Shelly Island (Path, requires Dalring friendship 3)
   {
     from: MapId.VILLAGE,

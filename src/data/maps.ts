@@ -71,7 +71,7 @@ export interface FarmableAreaData {
 
 // Special Object Data
 export interface SpecialObjectData {
-  type: 'shipping_bin' | 'well' | 'npc' | 'sign';
+  type: 'shipping_bin' | 'well' | 'npc' | 'sign' | 'mine_entrance';
   x: number; // Tile X
   y: number; // Tile Y
   id?: string; // Optional identifier
@@ -138,12 +138,20 @@ export const MAPS: { [key in MapId]: MapData } = {
 
       // Decorative obstacles
       { type: 'rectangle', tileIndex: 1, params: { x: 5, y: 10, width: 2, height: 2 } },
+
+      // ===== WATER/FISHING AREAS =====
+      // River (runs along left side) - North section
+      { type: 'rectangle', tileIndex: 5, params: { x: 2, y: 12, width: 3, height: 5 } },
+      // River - South section
+      { type: 'rectangle', tileIndex: 5, params: { x: 2, y: 20, width: 3, height: 5 } },
+      // Pond (near shipping bin area)
+      { type: 'rectangle', tileIndex: 5, params: { x: 22, y: 22, width: 4, height: 4 } },
     ],
 
     spawnPoints: [
       { id: SpawnPointId.DEFAULT, x: 15, y: 20, direction: 'down' },
       { id: SpawnPointId.FROM_CITY, x: 28, y: 15, direction: 'left' },
-      { id: SpawnPointId.MINE_ENTRANCE, x: 12, y: 7, direction: 'down' },
+      { id: SpawnPointId.MINE_ENTRANCE, x: 12, y: 10, direction: 'up' }, // Below the mine house
     ],
 
     transitionZones: [
@@ -155,9 +163,9 @@ export const MAPS: { [key in MapId]: MapData } = {
         type: TransitionType.WALK,
       },
 
-      // Door transition to Mine (inside house)
+      // Door transition to Mine (below house)
       {
-        x: 12, y: 5, width: 1, height: 1,
+        x: 12, y: 9, width: 1, height: 1,
         targetMapId: MapId.MINE,
         targetSpawnId: SpawnPointId.DEFAULT,
         type: TransitionType.DOOR,
@@ -949,21 +957,22 @@ export const MAPS: { [key in MapId]: MapData } = {
 
     spawnPoints: [
       { id: SpawnPointId.DEFAULT, x: 12, y: 22, direction: 'up' },
+      { id: SpawnPointId.MINE_ENTRANCE, x: 12, y: 13, direction: 'down' }, // Near mine entrance
     ],
 
     transitionZones: [
-      // Door back to Village (exit)
+      // Walk zone at south edge to return to Village (inside border)
       {
-        x: 12, y: 23, width: 1, height: 1,
+        x: 11, y: 23, width: 3, height: 1,
         targetMapId: MapId.VILLAGE,
         targetSpawnId: SpawnPointId.MINE_ENTRANCE,
-        type: TransitionType.DOOR,
-        label: 'Exit Mine',
+        type: TransitionType.WALK,
       },
     ],
 
     specialObjects: [
       { type: 'sign', x: 12, y: 20, data: { text: 'Watch your step!' } },
+      { type: 'mine_entrance', x: 12, y: 12 },
     ],
   },
 

@@ -70,7 +70,7 @@ export class InputManager {
       I: scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.I),
     };
 
-    // Set up toolbar hotkeys (1-6 for tools)
+    // Set up toolbar hotkeys (1-9 for toolbar slots)
     this.toolbarKeys = [
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
@@ -78,6 +78,9 @@ export class InputManager {
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR),
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.FIVE),
       scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SIX),
+      scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SEVEN),
+      scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.EIGHT),
+      scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.NINE),
     ];
 
     // Set up friendship menu key (F)
@@ -179,7 +182,7 @@ export class InputManager {
   }
 
   /**
-   * Get which toolbar key was just pressed (returns 0-5, or -1 if none)
+   * Get which toolbar key was just pressed (returns 0-8, or -1 if none)
    */
   public getToolbarKeyPressed(): number {
     for (let i = 0; i < this.toolbarKeys.length; i++) {

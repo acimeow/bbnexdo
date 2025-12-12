@@ -5,11 +5,12 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { MenuScene } from './scenes/MenuScene';
 import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
+import { MineScene } from './scenes/MineScene';
 
 // Add all scenes to the game configuration
 const config: Phaser.Types.Core.GameConfig = {
   ...GameConfig,
-  scene: [BootScene, PreloadScene, MenuScene, GameScene, UIScene],
+  scene: [BootScene, PreloadScene, MenuScene, GameScene, UIScene, MineScene],
 };
 
 // Initialize the game
