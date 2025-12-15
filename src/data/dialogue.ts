@@ -1,5 +1,6 @@
 import { MascotId } from './mascots';
 import { MapId } from './maps';
+import { StoryStage } from './storyEvents';
 
 // Re-export MascotId for convenience
 export { MascotId };
@@ -25,7 +26,9 @@ export interface DialogueConditions {
   timeOfDay?: ('morning' | 'afternoon' | 'evening' | 'night')[];
   location?: MapId[];
   flag?: string; // Story flag requirement
+  flags?: string[]; // Multiple flags required (all must be true)
   isFirstMeeting?: boolean;
+  storyStage?: { min?: StoryStage; max?: StoryStage }; // Story stage requirement
 }
 
 export interface Dialogue {
@@ -2654,6 +2657,332 @@ const WOONBABY_DIALOGUES: Dialogue[] = [
   },
 ];
 
+// =============================================================
+// STORY-AWARE DIALOGUES
+// These dialogues trigger based on story progression
+// =============================================================
+
+/**
+ * Story dialogues that reference main story events and progression
+ */
+const STORY_DIALOGUES: Dialogue[] = [
+  // ============ STAGE 3: After first fragment found ============
+  {
+    id: 'catbbi_stage3_memory',
+    mascotId: MascotId.CATBBI,
+    conditions: { storyStage: { min: StoryStage.STAGE_3 }, flag: 'first_dream_viewed' },
+    priority: 50,
+    lines: [
+      { speaker: 'Catbbi', text: '*rubs eyes* I had the strangest dream last night...' },
+      { speaker: 'Catbbi', text: 'Six lights circling... it felt so familiar somehow.' },
+      { speaker: 'Catbbi', text: 'Have you... have you been dreaming too?' },
+    ],
+  },
+  {
+    id: 'dalring_stage3_memory',
+    mascotId: MascotId.DALRING,
+    conditions: { storyStage: { min: StoryStage.STAGE_3 }, flag: 'first_dream_viewed' },
+    priority: 50,
+    lines: [
+      { speaker: 'Dalring', text: 'Um... have you noticed anything... strange lately?' },
+      { speaker: 'Dalring', text: 'I keep finding myself staring at old things...' },
+      { speaker: 'Dalring', text: 'Like I\'m trying to remember something I never knew.' },
+    ],
+  },
+  {
+    id: 'myngmyng_stage3_memory',
+    mascotId: MascotId.MYNGMYNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_3 }, flag: 'first_dream_viewed' },
+    priority: 50,
+    lines: [
+      { speaker: 'MyngMyng', text: 'Yo! Something weird is happening!' },
+      { speaker: 'MyngMyng', text: 'I had this dream where I was HUGE and glowing!' },
+      { speaker: 'MyngMyng', text: 'It was... actually kind of awesome?' },
+    ],
+  },
+  {
+    id: 'hantatpung_stage3_memory',
+    mascotId: MascotId.HANTATPUNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_3 }, flag: 'first_dream_viewed' },
+    priority: 50,
+    lines: [
+      { speaker: 'Hantatpung', text: '*removes sunglasses* You\'ve been finding things.' },
+      { speaker: 'Hantatpung', text: 'Fragments of something. I can sense it.' },
+      { speaker: 'Hantatpung', text: 'Keep looking. The truth is out there.' },
+    ],
+  },
+  {
+    id: 'samhani_stage3_memory',
+    mascotId: MascotId.SAMHANI,
+    conditions: { storyStage: { min: StoryStage.STAGE_3 }, flag: 'first_dream_viewed' },
+    priority: 50,
+    lines: [
+      { speaker: 'Samhani', text: '*dreamy smile* The dreams are changing...' },
+      { speaker: 'Samhani', text: 'I see bridges between worlds... and you\'re walking on them.' },
+      { speaker: 'Samhani', text: 'Keep finding the shiny things. They\'re important.' },
+    ],
+  },
+  {
+    id: 'woonbaby_stage3_memory',
+    mascotId: MascotId.WOONBABY,
+    conditions: { storyStage: { min: StoryStage.STAGE_3 }, flag: 'first_dream_viewed' },
+    priority: 50,
+    lines: [
+      { speaker: 'Woonbaby', text: '*sniffles* Something is happening...' },
+      { speaker: 'Woonbaby', text: 'I feel... connected to everyone. More than usual.' },
+      { speaker: 'Woonbaby', text: 'We all have a purpose. I can feel it in my heart.' },
+    ],
+  },
+
+  // ============ STAGE 5: After Truth Emerges ============
+  {
+    id: 'catbbi_stage5_revelation',
+    mascotId: MascotId.CATBBI,
+    conditions: { storyStage: { min: StoryStage.STAGE_5 }, flag: 'truth_emerges_complete' },
+    priority: 60,
+    lines: [
+      { speaker: 'Catbbi', text: 'Guardian of Order... that was my title.' },
+      { speaker: 'Catbbi', text: 'I remember arranging stars. Keeping balance.' },
+      { speaker: 'Catbbi', text: '*voice wavering* Why would we give that up?' },
+      { speaker: 'Catbbi', text: 'There must have been a reason. Find more fragments, please.' },
+    ],
+  },
+  {
+    id: 'dalring_stage5_revelation',
+    mascotId: MascotId.DALRING,
+    conditions: { storyStage: { min: StoryStage.STAGE_5 }, flag: 'truth_emerges_complete' },
+    priority: 60,
+    lines: [
+      { speaker: 'Dalring', text: 'I was... Guardian of Growth. Patience and nurturing.' },
+      { speaker: 'Dalring', text: 'Seeds becoming suns... I remember that.' },
+      { speaker: 'Dalring', text: 'But something happened. Something that made us choose to forget.' },
+      { speaker: 'Dalring', text: 'Whatever it was... it must have been terrible.' },
+    ],
+  },
+  {
+    id: 'myngmyng_stage5_revelation',
+    mascotId: MascotId.MYNGMYNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_5 }, flag: 'truth_emerges_complete' },
+    priority: 60,
+    lines: [
+      { speaker: 'MyngMyng', text: 'DUDE! I was the Guardian of Spirit!' },
+      { speaker: 'MyngMyng', text: 'I could make dead stars come back to life!' },
+      { speaker: 'MyngMyng', text: '...Why did we give that up? That sounds AWESOME!' },
+      { speaker: 'MyngMyng', text: 'We need answers. Keep digging, okay?' },
+    ],
+  },
+  {
+    id: 'hantatpung_stage5_revelation',
+    mascotId: MascotId.HANTATPUNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_5 }, flag: 'truth_emerges_complete' },
+    priority: 60,
+    lines: [
+      { speaker: 'Hantatpung', text: 'Guardian of Wisdom. I could see all possibilities.' },
+      { speaker: 'Hantatpung', text: 'Now I understand the weight I feel.' },
+      { speaker: 'Hantatpung', text: 'We chose to forget. And I think I\'m starting to remember why.' },
+      { speaker: 'Hantatpung', text: 'The fragments will reveal everything. Keep searching.' },
+    ],
+  },
+  {
+    id: 'samhani_stage5_revelation',
+    mascotId: MascotId.SAMHANI,
+    conditions: { storyStage: { min: StoryStage.STAGE_5 }, flag: 'truth_emerges_complete' },
+    priority: 60,
+    lines: [
+      { speaker: 'Samhani', text: '*eyes wide* Guardian of Wonder...' },
+      { speaker: 'Samhani', text: 'I built bridges between dreams and reality.' },
+      { speaker: 'Samhani', text: 'I can almost... almost see what happened.' },
+      { speaker: 'Samhani', text: 'The fragments are calling to each other. Find them all.' },
+    ],
+  },
+  {
+    id: 'woonbaby_stage5_revelation',
+    mascotId: MascotId.WOONBABY,
+    conditions: { storyStage: { min: StoryStage.STAGE_5 }, flag: 'truth_emerges_complete' },
+    priority: 60,
+    lines: [
+      { speaker: 'Woonbaby', text: '*crying softly* Guardian of Connection...' },
+      { speaker: 'Woonbaby', text: 'Golden threads binding all life together. That was me.' },
+      { speaker: 'Woonbaby', text: 'And we... we gave it all up. For a reason.' },
+      { speaker: 'Woonbaby', text: 'I need to know why. Please, keep searching.' },
+    ],
+  },
+
+  // ============ STAGE 6: After The Fracture ============
+  {
+    id: 'catbbi_stage6_fracture',
+    mascotId: MascotId.CATBBI,
+    conditions: { storyStage: { min: StoryStage.STAGE_6 }, flag: 'flashback_11_viewed' },
+    priority: 70,
+    lines: [
+      { speaker: 'Catbbi', text: '*shaking* The Fracture... we sacrificed everything.' },
+      { speaker: 'Catbbi', text: 'To save the world from darkness.' },
+      { speaker: 'Catbbi', text: 'We gave up our power, our memories...' },
+      { speaker: 'Catbbi', text: 'But something is still missing. The final piece.' },
+    ],
+  },
+  {
+    id: 'dalring_stage6_fracture',
+    mascotId: MascotId.DALRING,
+    conditions: { storyStage: { min: StoryStage.STAGE_6 }, flag: 'flashback_11_viewed' },
+    priority: 70,
+    lines: [
+      { speaker: 'Dalring', text: 'The Unmaking... it was consuming everything.' },
+      { speaker: 'Dalring', text: 'We had no choice but to seal it with our essence.' },
+      { speaker: 'Dalring', text: 'But why do I feel like there\'s more to the story?' },
+      { speaker: 'Dalring', text: 'The last fragment... it must hold the answer.' },
+    ],
+  },
+  {
+    id: 'myngmyng_stage6_fracture',
+    mascotId: MascotId.MYNGMYNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_6 }, flag: 'flashback_11_viewed' },
+    priority: 70,
+    lines: [
+      { speaker: 'MyngMyng', text: '*unusually quiet* We saved everyone...' },
+      { speaker: 'MyngMyng', text: 'Gave up being cosmic super beings to save the world.' },
+      { speaker: 'MyngMyng', text: 'That\'s... that\'s actually pretty cool of us.' },
+      { speaker: 'MyngMyng', text: 'But what happens now? When we remember everything?' },
+    ],
+  },
+  {
+    id: 'hantatpung_stage6_fracture',
+    mascotId: MascotId.HANTATPUNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_6 }, flag: 'flashback_11_viewed' },
+    priority: 70,
+    lines: [
+      { speaker: 'Hantatpung', text: 'I foresaw this moment, once upon a time.' },
+      { speaker: 'Hantatpung', text: 'The day someone would help us remember.' },
+      { speaker: 'Hantatpung', text: 'The final fragment will force a choice.' },
+      { speaker: 'Hantatpung', text: 'Be ready for what comes next.' },
+    ],
+  },
+  {
+    id: 'samhani_stage6_fracture',
+    mascotId: MascotId.SAMHANI,
+    conditions: { storyStage: { min: StoryStage.STAGE_6 }, flag: 'flashback_11_viewed' },
+    priority: 70,
+    lines: [
+      { speaker: 'Samhani', text: '*trembling* We chose to become mortal...' },
+      { speaker: 'Samhani', text: 'To learn what it means to truly love without duty.' },
+      { speaker: 'Samhani', text: 'And you... you\'ve helped us find it.' },
+      { speaker: 'Samhani', text: 'One more fragment. Then we decide our future.' },
+    ],
+  },
+  {
+    id: 'woonbaby_stage6_fracture',
+    mascotId: MascotId.WOONBABY,
+    conditions: { storyStage: { min: StoryStage.STAGE_6 }, flag: 'flashback_11_viewed' },
+    priority: 70,
+    lines: [
+      { speaker: 'Woonbaby', text: '*wiping tears* We sacrificed everything...' },
+      { speaker: 'Woonbaby', text: 'Not because we had to. Because we CHOSE to.' },
+      { speaker: 'Woonbaby', text: 'And now... now we have to choose again.' },
+      { speaker: 'Woonbaby', text: 'Whatever you decide... we trust you.' },
+    ],
+  },
+
+  // ============ STAGE 7: Ready for Ending ============
+  {
+    id: 'catbbi_stage7_ready',
+    mascotId: MascotId.CATBBI,
+    conditions: { storyStage: { min: StoryStage.STAGE_7 }, flag: 'ready_for_ending' },
+    priority: 80,
+    lines: [
+      { speaker: 'Catbbi', text: 'All the fragments... they\'re calling us.' },
+      { speaker: 'Catbbi', text: 'Visit the shrine when you\'re ready.' },
+      { speaker: 'Catbbi', text: 'We\'ll all be there. To make the final choice.' },
+    ],
+  },
+  {
+    id: 'dalring_stage7_ready',
+    mascotId: MascotId.DALRING,
+    conditions: { storyStage: { min: StoryStage.STAGE_7 }, flag: 'ready_for_ending' },
+    priority: 80,
+    lines: [
+      { speaker: 'Dalring', text: 'The time has come. All memories restored.' },
+      { speaker: 'Dalring', text: 'Head to the shrine at night when you\'re ready.' },
+      { speaker: 'Dalring', text: 'We\'ll face whatever comes... together.' },
+    ],
+  },
+  {
+    id: 'myngmyng_stage7_ready',
+    mascotId: MascotId.MYNGMYNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_7 }, flag: 'ready_for_ending' },
+    priority: 80,
+    lines: [
+      { speaker: 'MyngMyng', text: 'This is it! The big finale!' },
+      { speaker: 'MyngMyng', text: 'Shrine. Night. Epic conclusion!' },
+      { speaker: 'MyngMyng', text: 'I\'m actually kind of nervous... but let\'s do this!' },
+    ],
+  },
+  {
+    id: 'hantatpung_stage7_ready',
+    mascotId: MascotId.HANTATPUNG,
+    conditions: { storyStage: { min: StoryStage.STAGE_7 }, flag: 'ready_for_ending' },
+    priority: 80,
+    lines: [
+      { speaker: 'Hantatpung', text: 'The final moment approaches.' },
+      { speaker: 'Hantatpung', text: 'The shrine, at midnight, under the stars.' },
+      { speaker: 'Hantatpung', text: 'All paths lead to this point. Choose wisely.' },
+    ],
+  },
+  {
+    id: 'samhani_stage7_ready',
+    mascotId: MascotId.SAMHANI,
+    conditions: { storyStage: { min: StoryStage.STAGE_7 }, flag: 'ready_for_ending' },
+    priority: 80,
+    lines: [
+      { speaker: 'Samhani', text: '*eyes glowing softly* Dreams and reality merge...' },
+      { speaker: 'Samhani', text: 'The shrine calls to us all. At night.' },
+      { speaker: 'Samhani', text: 'Whatever you choose... it will be beautiful.' },
+    ],
+  },
+  {
+    id: 'woonbaby_stage7_ready',
+    mascotId: MascotId.WOONBABY,
+    conditions: { storyStage: { min: StoryStage.STAGE_7 }, flag: 'ready_for_ending' },
+    priority: 80,
+    lines: [
+      { speaker: 'Woonbaby', text: '*hopeful smile* It\'s time.' },
+      { speaker: 'Woonbaby', text: 'The shrine awaits us. All of us.' },
+      { speaker: 'Woonbaby', text: 'No matter what happens... thank you. For everything.' },
+    ],
+  },
+
+  // ============ Hint dialogues about fragments ============
+  {
+    id: 'catbbi_hint_fragment',
+    mascotId: MascotId.CATBBI,
+    conditions: { storyStage: { min: StoryStage.STAGE_1, max: StoryStage.STAGE_2 }, friendship: { min: 4 } },
+    priority: 40,
+    lines: [
+      { speaker: 'Catbbi', text: 'Have you visited the village shrine?' },
+      { speaker: 'Catbbi', text: 'There\'s something... strange there. I can\'t explain it.' },
+    ],
+  },
+  {
+    id: 'dalring_hint_fragment',
+    mascotId: MascotId.DALRING,
+    conditions: { storyStage: { min: StoryStage.STAGE_1, max: StoryStage.STAGE_2 }, friendship: { min: 4 } },
+    priority: 40,
+    lines: [
+      { speaker: 'Dalring', text: 'I keep finding myself at the shrine...' },
+      { speaker: 'Dalring', text: 'There\'s something glowing there. Did you see it?' },
+    ],
+  },
+  {
+    id: 'samhani_hint_fragment',
+    mascotId: MascotId.SAMHANI,
+    conditions: { storyStage: { min: StoryStage.STAGE_1, max: StoryStage.STAGE_2 }, friendship: { min: 4 } },
+    priority: 40,
+    lines: [
+      { speaker: 'Samhani', text: '*whispering* The light at the shrine calls to you...' },
+      { speaker: 'Samhani', text: 'Touch it. See what happens...' },
+    ],
+  },
+];
+
 // Export all dialogues
 export const ALL_DIALOGUES: Dialogue[] = [
   ...CATBBI_DIALOGUES,
@@ -2662,6 +2991,7 @@ export const ALL_DIALOGUES: Dialogue[] = [
   ...HANTATPUNG_DIALOGUES,
   ...SAMHANI_DIALOGUES,
   ...WOONBABY_DIALOGUES,
+  ...STORY_DIALOGUES,
 ];
 
 /**
@@ -2682,6 +3012,7 @@ export function meetsConditions(
     mapId: MapId;
     hasFlag?: (flag: string) => boolean;
     isFirstMeeting?: boolean;
+    storyStage?: StoryStage;
   }
 ): boolean {
   if (!dialogue.conditions) return true;
@@ -2718,9 +3049,28 @@ export function meetsConditions(
     }
   }
 
-  // Check flag
+  // Check single flag
   if (cond.flag && context.hasFlag) {
     if (!context.hasFlag(cond.flag)) {
+      return false;
+    }
+  }
+
+  // Check multiple flags (all must be true)
+  if (cond.flags && cond.flags.length > 0 && context.hasFlag) {
+    for (const flag of cond.flags) {
+      if (!context.hasFlag(flag)) {
+        return false;
+      }
+    }
+  }
+
+  // Check story stage
+  if (cond.storyStage && context.storyStage !== undefined) {
+    if (cond.storyStage.min !== undefined && context.storyStage < cond.storyStage.min) {
+      return false;
+    }
+    if (cond.storyStage.max !== undefined && context.storyStage > cond.storyStage.max) {
       return false;
     }
   }
@@ -2739,6 +3089,7 @@ export function selectDialogue(
     mapId: MapId;
     hasFlag?: (flag: string) => boolean;
     isFirstMeeting?: boolean;
+    storyStage?: StoryStage;
   }
 ): Dialogue | null {
   const mascotDialogues = getDialoguesForMascot(mascotId);

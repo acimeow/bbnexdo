@@ -7,11 +7,13 @@ import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
 import { MineScene } from './scenes/MineScene';
 import { FlashbackScene } from './scenes/FlashbackScene';
+import { EndingScene } from './scenes/EndingScene';
+import { CreditsScene } from './scenes/CreditsScene';
 
 // Add all scenes to the game configuration
 const config: Phaser.Types.Core.GameConfig = {
   ...GameConfig,
-  scene: [BootScene, PreloadScene, MenuScene, GameScene, UIScene, MineScene, FlashbackScene],
+  scene: [BootScene, PreloadScene, MenuScene, GameScene, UIScene, MineScene, FlashbackScene, EndingScene, CreditsScene],
 };
 
 // Initialize the game

@@ -34,6 +34,8 @@ export const GAME_SETTINGS = {
     UI: 'UIScene',
     MINE: 'MineScene',
     FLASHBACK: 'FlashbackScene',
+    ENDING: 'EndingScene',
+    CREDITS: 'CreditsScene',
   },
   ASSET_KEYS: {
     LOGO: 'logo',

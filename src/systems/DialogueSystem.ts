@@ -3,13 +3,12 @@ import { MascotId } from '../data/mascots';
 import { MapId } from '../data/maps';
 import {
   Dialogue,
-  DialogueLine,
-  DialogueChoice,
   selectDialogue,
-  getTimeOfDay,
 } from '../data/dialogue';
+import { StoryStage } from '../data/storyEvents';
 import { FriendshipSystem } from './FriendshipSystem';
 import { EventBus, GameEvent } from './EventBus';
+import { StoryFlags } from './StoryFlags';
 
 /**
  * Dialogue System - Singleton manager for NPC dialogues
@@ -48,16 +47,21 @@ export class DialogueSystem extends Phaser.Events.EventEmitter {
       friendship: number;
       hour: number;
       mapId: MapId;
+      storyStage?: StoryStage;
     }
   ): boolean {
     // Check if this is the first meeting
     const isFirstMeeting = !this.firstMeetingFlags.has(mascotId);
 
+    // Get story flags instance for flag checking
+    const storyFlagsSystem = StoryFlags.getInstance();
+
     // Select appropriate dialogue
     const dialogue = selectDialogue(mascotId, {
       ...context,
-      hasFlag: (flag: string) => this.storyFlags.has(flag),
+      hasFlag: (flag: string) => this.storyFlags.has(flag) || storyFlagsSystem.hasFlag(flag),
       isFirstMeeting,
+      storyStage: context.storyStage,
     });
 
     if (!dialogue) {
@@ -251,6 +255,14 @@ export class DialogueSystem extends Phaser.Events.EventEmitter {
   }
 
   /**
+   * Manually set a mascot as met (for testing/loading saves)
+   */
+  public setMascotMet(mascotId: MascotId): void {
+    this.firstMeetingFlags.add(mascotId);
+    this.emit('flagSet', `met_${mascotId}`);
+  }
+
+  /**
    * Serialize dialogue system state for saving
    */
   public serialize(): {
@@ -292,5 +304,15 @@ export class DialogueSystem extends Phaser.Events.EventEmitter {
     this.reset();
     this.removeAllListeners();
     DialogueSystem.instance = null;
+  }
+
+  /**
+   * Reset singleton (for testing)
+   */
+  public static reset(): void {
+    if (DialogueSystem.instance) {
+      DialogueSystem.instance.destroy();
+      DialogueSystem.instance = null;
+    }
   }
 }
