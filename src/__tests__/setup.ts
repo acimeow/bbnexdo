@@ -53,6 +53,74 @@ class MockSprite {
   }
 }
 
+// Mock Phaser Container class
+class MockContainer {
+  scene: any;
+  x: number;
+  y: number;
+  depth: number = 0;
+  visible: boolean = true;
+  alpha: number = 1;
+  active: boolean = true;
+  children: any[] = [];
+
+  constructor(scene: any, x: number, y: number) {
+    this.scene = scene;
+    this.x = x;
+    this.y = y;
+    if (scene && scene.add && scene.add.existing) {
+      scene.add.existing(this);
+    }
+  }
+
+  add(child: any | any[]) {
+    if (Array.isArray(child)) {
+      this.children.push(...child);
+    } else {
+      this.children.push(child);
+    }
+    return this;
+  }
+
+  getAt(index: number) {
+    return this.children[index];
+  }
+
+  setDepth(depth: number) {
+    this.depth = depth;
+    return this;
+  }
+
+  setPosition(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+    return this;
+  }
+
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    return this;
+  }
+
+  setAlpha(alpha: number) {
+    this.alpha = alpha;
+    return this;
+  }
+
+  setActive(active: boolean) {
+    this.active = active;
+    return this;
+  }
+
+  setScrollFactor(_x: number, _y?: number) {
+    return this;
+  }
+
+  destroy(_fromScene?: boolean) {
+    this.children = [];
+  }
+}
+
 // Mock Phaser before it's imported
 vi.mock('phaser', () => {
   return {
@@ -150,6 +218,14 @@ vi.mock('phaser', () => {
       },
       GameObjects: {
         Sprite: MockSprite,
+        Container: MockContainer,
+      },
+      Display: {
+        Color: {
+          IntegerToColor: (_color: number) => ({
+            rgba: '#ffffff',
+          }),
+        },
       },
       Math: {
         Distance: {

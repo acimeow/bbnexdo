@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_SETTINGS } from '../config';
 import { getAllMascotIds, getMascotColor } from '../data/schedules';
 import { getMascotData, getAllMascots } from '../data/mascots';
+import { getAllFragmentIds, getFragmentData, getFragmentHexColor, FragmentColor } from '../data/memoryFragments';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -306,6 +307,9 @@ export class PreloadScene extends Phaser.Scene {
 
     // Create fishing sprites
     this.createFishingSprites();
+
+    // Create memory fragment sprites
+    this.createMemoryFragmentSprites();
   }
 
   private createToolIcons(): void {
@@ -1081,6 +1085,97 @@ export class PreloadScene extends Phaser.Scene {
     }
 
     graphics.generateTexture(`fish_${id}`, spriteSize, spriteSize);
+    graphics.destroy();
+  }
+
+  /**
+   * Create memory fragment sprites (floating crystals)
+   */
+  private createMemoryFragmentSprites(): void {
+    const spriteSize = 32;
+
+    // Create generic fragment sprite
+    this.createFragmentSprite('fragment_generic', 0xffffff);
+
+    // Create sprites for each fragment with their specific colors
+    for (const fragmentId of getAllFragmentIds()) {
+      const data = getFragmentData(fragmentId);
+      const color = getFragmentHexColor(data.color);
+      this.createFragmentSprite(`fragment_${fragmentId}`, color, data.color === FragmentColor.RAINBOW);
+    }
+  }
+
+  /**
+   * Create a single fragment sprite
+   */
+  private createFragmentSprite(textureKey: string, color: number, isRainbow: boolean = false): void {
+    const graphics = this.add.graphics();
+    const size = 32;
+    const cx = size / 2;
+    const cy = size / 2;
+
+    // For rainbow fragment, use a shifting gradient effect
+    const mainColor = isRainbow ? 0xff69b4 : color;
+
+    // Outer glow
+    graphics.fillStyle(mainColor, 0.2);
+    graphics.fillCircle(cx, cy, 14);
+
+    // Inner glow
+    graphics.fillStyle(mainColor, 0.4);
+    graphics.fillCircle(cx, cy, 10);
+
+    // Crystal body - hexagonal shape approximation
+    graphics.fillStyle(mainColor, 0.9);
+
+    // Top point
+    graphics.fillTriangle(
+      cx, cy - 12,           // Top point
+      cx - 8, cy - 2,        // Left
+      cx + 8, cy - 2         // Right
+    );
+
+    // Middle body
+    graphics.fillRect(cx - 8, cy - 2, 16, 8);
+
+    // Bottom point
+    graphics.fillTriangle(
+      cx - 8, cy + 6,        // Left
+      cx + 8, cy + 6,        // Right
+      cx, cy + 14            // Bottom point
+    );
+
+    // Highlight on top facet
+    graphics.fillStyle(0xffffff, 0.5);
+    graphics.fillTriangle(
+      cx, cy - 10,           // Top point
+      cx - 4, cy - 4,        // Left
+      cx + 2, cy - 4         // Right
+    );
+
+    // Side highlight
+    graphics.fillStyle(0xffffff, 0.3);
+    graphics.fillTriangle(
+      cx + 8, cy - 2,        // Top
+      cx + 6, cy + 4,        // Bottom
+      cx + 3, cy             // Inner
+    );
+
+    // Center sparkle
+    graphics.fillStyle(0xffffff, 0.8);
+    graphics.fillCircle(cx - 2, cy - 4, 2);
+
+    // For rainbow, add extra color dots
+    if (isRainbow) {
+      graphics.fillStyle(0xff0000, 0.6);
+      graphics.fillCircle(cx - 5, cy - 1, 2);
+      graphics.fillStyle(0x00ff00, 0.6);
+      graphics.fillCircle(cx + 5, cy - 1, 2);
+      graphics.fillStyle(0x0000ff, 0.6);
+      graphics.fillCircle(cx, cy + 5, 2);
+    }
+
+    graphics.generateTexture(textureKey, size, size);
     graphics.destroy();
   }
 }
