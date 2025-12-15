@@ -187,6 +187,15 @@ export class TimeSystem {
         this.events.emit('dayEnd', { day: oldDay, season: oldSeason });
       }
 
+      if (this.hour === 7) {
+        // Morning message generation (for mascot messages)
+        this.events.emit('morningMessages', {
+          day: this.day,
+          season: this.season,
+          year: this.year,
+        });
+      }
+
       // Check for day change
       if (this.hour >= TimeSystem.HOURS_PER_DAY) {
         this.hour = 0;

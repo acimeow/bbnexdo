@@ -35,6 +35,7 @@ export enum GameEvent {
   // Hangout events
   HANGOUT_STARTED = 'hangoutStarted',
   HANGOUT_COMPLETED = 'hangoutCompleted',
+  HANGOUT_ACTIVITY_COMPLETED = 'hangoutActivityCompleted',
 }
 
 /**
@@ -88,6 +89,17 @@ export interface HangoutCompletedPayload {
   mascotId: MascotId;
   activityType: string;
   pointsAwarded: number;
+}
+
+export interface HangoutStartedPayload {
+  mascotId: MascotId;
+}
+
+export interface HangoutActivityCompletedPayload {
+  mascotId: MascotId;
+  activityType: string;
+  points: number;
+  bonusApplied: boolean;
 }
 
 /**
@@ -209,6 +221,20 @@ export class EventBus extends Phaser.Events.EventEmitter {
    */
   public emitHangoutCompleted(payload: HangoutCompletedPayload): void {
     this.publish(GameEvent.HANGOUT_COMPLETED, payload);
+  }
+
+  /**
+   * Emit a hangout started event
+   */
+  public emitHangoutStarted(payload: HangoutStartedPayload): void {
+    this.publish(GameEvent.HANGOUT_STARTED, payload);
+  }
+
+  /**
+   * Emit a hangout activity completed event
+   */
+  public emitHangoutActivityCompleted(payload: HangoutActivityCompletedPayload): void {
+    this.publish(GameEvent.HANGOUT_ACTIVITY_COMPLETED, payload);
   }
 
   /**

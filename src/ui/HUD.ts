@@ -3,6 +3,7 @@ import { TimeSystem, TimeData } from '../systems/TimeSystem';
 import { PlayerStats } from '../systems/PlayerStats';
 import { FriendshipSystem } from '../systems/FriendshipSystem';
 import { WeatherSystem } from '../systems/WeatherSystem';
+import { MessageSystem } from '../systems/MessageSystem';
 import { MascotId, getMascotName, getMascotColor } from '../data/mascots';
 import { getSeasonData, Season } from '../data/seasons';
 
@@ -11,6 +12,7 @@ export class HUD {
   private timeSystem: TimeSystem;
   private playerStats: PlayerStats;
   private weatherSystem: WeatherSystem | null = null;
+  private messageSystem: MessageSystem;
 
   // Text elements
   private dayText!: Phaser.GameObjects.Text;
@@ -41,6 +43,13 @@ export class HUD {
   private friendshipPromptText!: Phaser.GameObjects.Text;
   private currentNearbyMascot: MascotId | null = null;
 
+  // Message notification elements
+  private messageNotification!: Phaser.GameObjects.Container;
+  private messageIcon!: Phaser.GameObjects.Text;
+  private messageBadge!: Phaser.GameObjects.Graphics;
+  private messageCountText!: Phaser.GameObjects.Text;
+  private messagePromptText!: Phaser.GameObjects.Text;
+
   // Constants
   private readonly PADDING = 12;
   private readonly PANEL_ALPHA = 0.7;
@@ -54,6 +63,7 @@ export class HUD {
     this.playerStats = playerStats;
     this.weatherSystem = weatherSystem || null;
     this.friendshipSystem = FriendshipSystem.getInstance();
+    this.messageSystem = MessageSystem.getInstance();
 
     this.createHUD();
     this.setupEventListeners();
@@ -77,6 +87,7 @@ export class HUD {
     this.createTopRightPanel();
     this.createBottomCenterPanel();
     this.createFriendshipIndicator();
+    this.createMessageNotification();
   }
 
   /**
@@ -295,6 +306,91 @@ export class HUD {
   }
 
   /**
+   * Create message notification indicator (top-right, below money)
+   */
+  private createMessageNotification(): void {
+    const canvasWidth = this.scene.scale.width;
+    const x = canvasWidth - this.PADDING - 30;
+    const y = this.PADDING + 55;
+
+    // Create container
+    this.messageNotification = this.scene.add.container(x, y);
+    this.messageNotification.setScrollFactor(0);
+    this.messageNotification.setDepth(100);
+
+    // Phone icon
+    this.messageIcon = this.scene.add.text(0, 0, '📱', {
+      fontSize: '24px',
+    });
+    this.messageIcon.setOrigin(0.5, 0.5);
+    this.messageNotification.add(this.messageIcon);
+
+    // Notification badge (red circle)
+    this.messageBadge = this.scene.add.graphics();
+    this.messageBadge.setPosition(12, -12);
+    this.messageNotification.add(this.messageBadge);
+
+    // Count text inside badge
+    this.messageCountText = this.scene.add.text(12, -12, '0', {
+      fontSize: '10px',
+      color: '#ffffff',
+      fontStyle: 'bold',
+    });
+    this.messageCountText.setOrigin(0.5, 0.5);
+    this.messageNotification.add(this.messageCountText);
+
+    // Press P prompt
+    this.messagePromptText = this.scene.add.text(0, 20, 'P', {
+      fontSize: '10px',
+      color: '#888888',
+    });
+    this.messagePromptText.setOrigin(0.5, 0.5);
+    this.messageNotification.add(this.messagePromptText);
+
+    // Make interactive
+    const hitArea = this.scene.add.rectangle(0, 0, 40, 40, 0x000000, 0);
+    hitArea.setInteractive({ useHandCursor: true });
+    hitArea.on('pointerdown', () => {
+      this.scene.events.emit('openPhone');
+    });
+    this.messageNotification.add(hitArea);
+
+    // Initial update
+    this.updateMessageNotification();
+  }
+
+  /**
+   * Update message notification badge
+   */
+  public updateMessageNotification(): void {
+    const unreadCount = this.messageSystem.getUnreadCount();
+
+    if (unreadCount > 0) {
+      // Show badge with count
+      this.messageBadge.clear();
+      this.messageBadge.fillStyle(0xe74c3c, 1);
+      this.messageBadge.fillCircle(0, 0, 10);
+      this.messageCountText.setText(unreadCount > 9 ? '9+' : String(unreadCount));
+      this.messageCountText.setVisible(true);
+      this.messageBadge.setVisible(true);
+
+      // Pulse animation for new messages
+      this.scene.tweens.add({
+        targets: this.messageIcon,
+        scaleX: 1.1,
+        scaleY: 1.1,
+        duration: 200,
+        yoyo: true,
+        repeat: 1,
+      });
+    } else {
+      // Hide badge
+      this.messageBadge.clear();
+      this.messageCountText.setVisible(false);
+    }
+  }
+
+  /**
    * Show friendship indicator for a mascot
    */
   public showNearbyMascot(mascotId: MascotId): void {
@@ -383,6 +479,12 @@ export class HUD {
     if (this.weatherSystem) {
       this.weatherSystem.events.on('weatherChanged', this.updateWeather, this);
     }
+
+    // Listen to message changes
+    this.messageSystem.on('messagesGenerated', this.updateMessageNotification, this);
+    this.messageSystem.on('messageAdded', this.updateMessageNotification, this);
+    this.messageSystem.on('messageRead', this.updateMessageNotification, this);
+    this.messageSystem.on('allMessagesRead', this.updateMessageNotification, this);
   }
 
   /**
@@ -560,5 +662,11 @@ export class HUD {
     if (this.weatherSystem) {
       this.weatherSystem.events.off('weatherChanged', this.updateWeather, this);
     }
+
+    // Clean up message listeners
+    this.messageSystem.off('messagesGenerated', this.updateMessageNotification, this);
+    this.messageSystem.off('messageAdded', this.updateMessageNotification, this);
+    this.messageSystem.off('messageRead', this.updateMessageNotification, this);
+    this.messageSystem.off('allMessagesRead', this.updateMessageNotification, this);
   }
 }

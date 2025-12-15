@@ -21,6 +21,9 @@ import { MapManager } from '../systems/MapManager';
 import { TransitionZone } from '../entities/TransitionZone';
 import { MapId, SpawnPointId, MapData, ObstaclePattern } from '../data/maps';
 import { TransitionEffect } from '../data/regionConnections';
+import { HangoutSystem, HangoutActivity } from '../systems/HangoutSystem';
+import { HangoutAI } from '../systems/HangoutAI';
+import { HangoutUI } from '../ui/HangoutUI';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -34,6 +37,9 @@ export class GameScene extends Phaser.Scene {
   private farmingSystem?: FarmingSystem; // Optional - not all maps have farms
   private fishingSystem!: FishingSystem;
   private inventorySystem!: InventorySystem;
+  private hangoutSystem!: HangoutSystem;
+  private hangoutAI!: HangoutAI;
+  private hangoutUI!: HangoutUI;
   private shippingBin?: ShippingBin; // Optional - not all maps have shipping bins
   private mineEntrancePos?: { x: number; y: number }; // Mine entrance position
   private mineEntranceVisuals: Phaser.GameObjects.GameObject[] = []; // Store visuals for cleanup
@@ -157,6 +163,13 @@ export class GameScene extends Phaser.Scene {
     // Set up fishing system events
     this.setupFishingSystemEvents();
 
+    // Initialize hangout system
+    this.hangoutSystem = HangoutSystem.getInstance();
+    this.hangoutAI = new HangoutAI(this);
+    this.hangoutUI = new HangoutUI(this);
+    this.hangoutUI.setHangoutAI(this.hangoutAI);
+    this.setupHangoutSystemEvents();
+
     // Launch UI scene as overlay
     this.scene.launch(GAME_SETTINGS.SCENE_KEYS.UI, {
       timeSystem: this.timeSystem,
@@ -274,6 +287,12 @@ export class GameScene extends Phaser.Scene {
     this.transitionZones.forEach(zone => {
       zone.updateProximity(this.player.x, this.player.y);
     });
+
+    // Update hangout AI (mascot following behavior)
+    if (this.hangoutSystem.isInHangout()) {
+      const delta = this.game.loop.delta;
+      this.hangoutAI.update(this.player.x, this.player.y, delta);
+    }
 
     // Update interaction prompt
     this.updateInteractionPrompt();
@@ -1156,6 +1175,72 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * Set up hangout system event listeners
+   */
+  private setupHangoutSystemEvents(): void {
+    // Handle mascot comments during hangout (show speech bubble)
+    this.hangoutAI.on('mascotComment', (data: { mascotId: string; mascotName: string; comment: string; x: number; y: number }) => {
+      console.log(`💬 ${data.mascotName}: ${data.comment}`);
+    });
+
+    // Handle bonus applied during activities
+    this.hangoutAI.on('bonusApplied', (data: { mascotId: string; activityType: string; bonusPoints: number }) => {
+      console.log(`✨ Hangout bonus applied! +${data.bonusPoints} points for ${data.activityType}`);
+    });
+
+    // Handle hangout ending from UI
+    this.events.on('hangoutEndedByUI', (result: { friendshipPointsAwarded: number; activitiesCompleted: number; finalMood: string }) => {
+      console.log(`🤝 Hangout ended! +${result.friendshipPointsAwarded} friendship points, ${result.activitiesCompleted} activities`);
+    });
+
+    // Update game day in hangout system when day changes
+    this.timeSystem.events.on('dayChange', (data: { day: number }) => {
+      this.hangoutSystem.setGameDay(data.day);
+    });
+
+    // Trigger hangout activities based on game actions
+    this.setupHangoutActivityTriggers();
+  }
+
+  /**
+   * Set up triggers to detect when player does activities during hangout
+   */
+  private setupHangoutActivityTriggers(): void {
+    // Farming activities
+    this.toolSystem.events.on('tillSoil', () => {
+      if (this.hangoutSystem.isInHangout()) {
+        this.hangoutAI.triggerHelp(HangoutActivity.FARMING, this.player.x, this.player.y);
+      }
+    });
+
+    this.toolSystem.events.on('waterTile', () => {
+      if (this.hangoutSystem.isInHangout()) {
+        this.hangoutAI.triggerHelp(HangoutActivity.FARMING, this.player.x, this.player.y);
+      }
+    });
+
+    this.toolSystem.events.on('harvestCrop', () => {
+      if (this.hangoutSystem.isInHangout()) {
+        this.hangoutAI.triggerHelp(HangoutActivity.FARMING, this.player.x, this.player.y);
+      }
+    });
+
+    // Mining activity
+    this.toolSystem.events.on('breakRock', () => {
+      if (this.hangoutSystem.isInHangout()) {
+        this.hangoutAI.triggerHelp(HangoutActivity.MINING, this.player.x, this.player.y);
+      }
+    });
+
+    // Fishing activity
+    this.fishingSystem.events.on('fishCaught', () => {
+      if (this.hangoutSystem.isInHangout()) {
+        this.hangoutAI.triggerHelp(HangoutActivity.FISHING, this.player.x, this.player.y);
+      }
+    });
+  }
+
+  /**
    * Return to the menu scene
    */
   private returnToMenu(): void {
@@ -1169,11 +1254,14 @@ export class GameScene extends Phaser.Scene {
       this.playerStats.destroy();
       this.toolSystem.destroy();
       this.fishingSystem.destroy();
+      this.hangoutAI.destroy();
+      this.hangoutUI.destroy();
       this.shippingUI.destroy();
       this.daySummaryUI.destroy();
       this.fastTravelUI.destroy();
       this.fishingMinigame.destroy();
       this.fishCaughtUI.destroy();
+      HangoutSystem.reset();
 
       // Stop UI scene
       this.scene.stop(GAME_SETTINGS.SCENE_KEYS.UI);
