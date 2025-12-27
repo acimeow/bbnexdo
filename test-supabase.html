@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Supabase Test</title>
+  <style>
+    body { font-family: monospace; padding: 20px; background: #1a1a2e; color: #eee; }
+    .success { color: #4ade80; }
+    .error { color: #f87171; }
+    .info { color: #60a5fa; }
+    button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+    input { padding: 8px; margin: 5px; width: 200px; }
+    #log { background: #0f0f1a; padding: 15px; margin-top: 20px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h2>Supabase Connection Test</h2>
+
+  <div>
+    <input type="email" id="email" placeholder="test@example.com" />
+    <input type="password" id="password" placeholder="password123" />
+  </div>
+
+  <div>
+    <button onclick="testConnection()">1. Test Connection</button>
+    <button onclick="testSignUp()">2. Sign Up</button>
+    <button onclick="testSignIn()">3. Sign In</button>
+    <button onclick="testGetUser()">4. Get Current User</button>
+    <button onclick="testSignOut()">5. Sign Out</button>
+  </div>
+
+  <div id="log"></div>
+
+  <script type="module">
+    import { supabase, isSupabaseConfigured } from './src/auth/supabase.ts';
+    import { authService } from './src/auth/AuthService.ts';
+
+    window.log = (msg, type = 'info') => {
+      const div = document.getElementById('log');
+      div.innerHTML += `<div class="${type}">${new Date().toLocaleTimeString()} - ${msg}</div>`;
+    };
+
+    window.testConnection = async () => {
+      log('Testing Supabase connection...', 'info');
+      if (isSupabaseConfigured()) {
+        log('✅ Supabase client initialized successfully!', 'success');
+        const { data, error } = await supabase.auth.getSession();
+        if (error) {
+          log('❌ Connection error: ' + error.message, 'error');
+        } else {
+          log('✅ Connection successful! Session: ' + (data.session ? 'Active' : 'None'), 'success');
+        }
+      } else {
+        log('❌ Supabase not configured - check your .env file', 'error');
+      }
+    };
+
+    window.testSignUp = async () => {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      if (!email || !password) {
+        log('⚠️ Enter email and password first', 'error');
+        return;
+      }
+      log('Signing up ' + email + '...', 'info');
+      const result = await authService.signUp(email, password);
+      if (result.success) {
+        log('✅ Sign up successful! Check email for confirmation.', 'success');
+      } else {
+        log('❌ Sign up failed: ' + result.error, 'error');
+      }
+    };
+
+    window.testSignIn = async () => {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      if (!email || !password) {
+        log('⚠️ Enter email and password first', 'error');
+        return;
+      }
+      log('Signing in ' + email + '...', 'info');
+      const result = await authService.signIn(email, password);
+      if (result.success) {
+        log('✅ Sign in successful! User: ' + result.user?.email, 'success');
+      } else {
+        log('❌ Sign in failed: ' + result.error, 'error');
+      }
+    };
+
+    window.testGetUser = async () => {
+      log('Getting current user...', 'info');
+      const user = await authService.getCurrentUser();
+      if (user) {
+        log('✅ Logged in as: ' + user.email, 'success');
+      } else {
+        log('ℹ️ No user logged in', 'info');
+      }
+    };
+
+    window.testSignOut = async () => {
+      log('Signing out...', 'info');
+      const result = await authService.signOut();
+      if (result.success) {
+        log('✅ Signed out successfully', 'success');
+      } else {
+        log('❌ Sign out failed: ' + result.error, 'error');
+      }
+    };
+
+    // Auto-test connection on load
+    testConnection();
+  </script>
+</body>
+</html>

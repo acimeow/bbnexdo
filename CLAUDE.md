@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-bbnexdo Chronicles is a farming simulation browser game built with Phaser 3, TypeScript, and Vite. The game features a day/night cycle, seasonal progression, tool-based farming mechanics, energy/resource management, and a multi-region map system with 7 explorable areas.
+bbnexdo Chronicles is a farming simulation browser game built with Phaser 3, TypeScript, and Vite. The game features a day/night cycle, seasonal progression, tool-based farming mechanics, energy/resource management, and a multi-region map system with 7 explorable areas. The game includes a rich story progression system with 12 collectible memory fragments, 6 befriendable mascot characters with heart events, fishing and mining activities, combat system, and three distinct game endings. The game supports user authentication via Supabase with cloud save synchronization.
 
 ## Common Commands
 
@@ -36,6 +36,10 @@ The game uses Phaser's scene system with a specific initialization order:
 3. **MenuScene** → Main menu
 4. **GameScene** → Main gameplay (launches UIScene as overlay)
 5. **UIScene** → HUD overlay that runs parallel to GameScene
+6. **MineScene** → Separate scene for mine exploration with combat
+7. **FlashbackScene** → Cinematic memory fragment playback
+8. **EndingScene** → Final choice sequence and ending cutscenes
+9. **CreditsScene** → Scrolling credits with themed visuals based on ending
 
 **Important:** UIScene is launched as an overlay from GameScene, not as a standalone scene. It receives `timeSystem` and `playerStats` instances via scene data in the `init()` method.
 
@@ -54,10 +58,35 @@ GameScene
   ├── InputManager (singleton)
   ├── Player (requires ToolSystem)
   ├── TransitionZones[] (trigger map changes)
-  └── FastTravelUI (modal for fast travel)
+  ├── FastTravelUI (modal for fast travel)
+  ├── SaveSystem (singleton - cloud + local saves)
+  │   ├── SaveService (handles save operations)
+  │   └── SaveIndicatorUI (status display)
+  ├── StorySystem (singleton - story progression)
+  │   ├── FriendshipSystem (friendship requirements)
+  │   ├── MemorySystem (fragment requirements)
+  │   ├── StoryFlags (flag checks)
+  │   └── DialogueSystem (met mascots)
+  ├── HeartEventTrigger (singleton - condition-based events)
+  │   ├── FriendshipSystem (level requirements)
+  │   ├── StoryFlags (flag requirements)
+  │   ├── TimeSystem (time conditions)
+  │   └── WeatherSystem (weather conditions)
+  ├── HangoutSystem (singleton - mascot hangouts)
+  ├── MessageSystem (singleton - daily messages)
+  ├── FishingSystem (fishing mechanics)
+  ├── CombatSystem (singleton - player combat)
+  ├── WeatherSystem (daily weather)
+  ├── DayNightSystem (visual overlays)
+  └── CutsceneSystem (singleton - scripted sequences)
 
 UIScene (overlay)
   └── HUD (requires TimeSystem & PlayerStats)
+
+MineScene
+  ├── MineSystem (floor generation, resources)
+  ├── CombatSystem (enemy combat)
+  └── MineHUD (floor, HP display)
 ```
 
 #### Key System Interactions
@@ -111,6 +140,170 @@ UIScene (overlay)
 - Serialization support: `serialize()` / `deserialize()` for map transitions
 - Optional per map - only created if map has farmableAreas defined
 
+**StorySystem** (`src/systems/StorySystem.ts`)
+- **Singleton pattern** - manages main story progression through 9 stages (0-8)
+- Tracks current story stage, triggered events, and completed events
+- Auto-advances stages when conditions met (mascot levels, fragment count, story flags)
+- **Events emitted:** `stageChanged`, `storyEventTriggered`, `storyEventCompleted`
+- **Story stages:** 0 (just arrived) → 8 (ending triggered)
+- Key methods: `getCurrentStage()`, `advanceStage()`, `triggerStoryEvent()`, `checkStageProgress()`
+
+**StoryFlags** (`src/systems/StoryFlags.ts`)
+- **Singleton** tracking all story progress variables
+- Stores: general flags (boolean/number/string), completed events, secrets found, player choices
+- Supports conditional checking with `checkConditions()` method
+- Key methods: `setFlag()`, `getFlag()`, `hasFlag()`, `completeEvent()`, `recordChoice()`
+- Fully serializable for save/load
+
+**MemorySystem** (`src/systems/MemorySystem.ts`)
+- **Singleton** managing collection of 12 memory fragments
+- Tracks collected and viewed fragments (for "new" indicators)
+- Checks fragment requirements (mascot level, fragment count, story flags)
+- **Events emitted:** `fragmentCollected`, `allFragmentsCollected`, `storyProgressUpdated`
+- Key methods: `collectFragment()`, `checkFragmentRequirements()`, `getFlashbackData()`
+
+**CutsceneSystem** (`src/systems/CutsceneSystem.ts`)
+- **Singleton** managing scripted story sequences
+- **11 step types:** DIALOGUE, MOVE, ANIMATION, FADE, WAIT, CHOICE, SET_FLAG, GIVE_ITEM, CHANGE_FRIENDSHIP, PLAY_SOUND, SHAKE_CAMERA, EMOTE
+- Supports branching narratives via player choices
+- **Events emitted:** `cutsceneStart`, `stepStart`, `showDialogue`, `showChoices`, `cutsceneComplete`
+- Key methods: `registerCutscene()`, `playCutscene()`, `advanceStep()`, `handleChoice()`
+
+**HeartEventTrigger** (`src/systems/HeartEventTrigger.ts`)
+- **Singleton** managing condition-based heart event triggering
+- **Trigger conditions:** mascot friendship level, location (map + tile area), time conditions, weather, story flags, probability
+- Maintains recently-triggered set (5 second cooldown)
+- **Events emitted:** `heartEventTriggered`, `heartEventStarted`
+- Key methods: `registerHeartEvent()`, `checkAllTriggers()`, `canTriggerEvent()`
+
+**HangoutSystem** (`src/systems/HangoutSystem.ts`)
+- **Singleton** managing hangout sessions with mascots
+- **6 activity types:** FARMING, MINING, FISHING, EXPLORING, EATING, TALKING
+- **4 mood levels:** HAPPY, CONTENT, NEUTRAL, TIRED
+- Minimum friendship level: 3, max duration: 240 game minutes
+- Mascot-specific bonuses (e.g., Catbbi +50% farming)
+- Mood affects friendship points: HAPPY 1.5x, CONTENT 1.25x
+- **Events emitted:** `hangoutAccepted`, `hangoutStarted`, `activityCompleted`, `moodChanged`, `hangoutEnded`
+
+**MessageSystem** (`src/systems/MessageSystem.ts`)
+- **Singleton** managing daily messages from mascots
+- **4 message types:** HANGOUT_REQUEST, INFO, BIRTHDAY, EVENT
+- Generates 1-3 hangout requests daily based on friendship levels
+- 30% base chance + 5% per friendship level above min, capped at 80%
+- Birthday reminders sent on birthday and day before
+- **Events emitted:** `messagesGenerated`, `messageAdded`, `messageRead`, `messageResponded`
+
+**FishingSystem** (`src/systems/FishingSystem.ts`)
+- Per-scene instance managing all fishing mechanics
+- **State machine:** IDLE → CASTING → WAITING → FISH_HOOKED → MINIGAME → REELING → CAUGHT/ESCAPED
+- Fish selection based on: current map, season, time of day, fishing spot
+- Weighted random selection by rarity (Common 50%, Uncommon 30%, Rare 15%, Legendary 5%)
+- **Quality system:** Based on minigame performance (NORMAL, SILVER, GOLD, IRIDIUM)
+- **Events emitted:** `fishingStarted`, `fishBite`, `fishCaught`, `fishEscaped`, `startMinigame`
+
+**CombatSystem** (`src/systems/CombatSystem.ts`)
+- **Singleton** managing player combat mechanics
+- Player HP separate from energy (starts at 100 max HP)
+- **4 weapons:** Fist, Rusty Sword, Iron Sword, Galaxy Sword (each with damage, knockback, attack speed, range)
+- Invincibility frames: 1 second after taking damage
+- **Events emitted:** `damageTaken`, `healed`, `attackStarted`, `playerDied`, `playerRespawned`, `weaponChanged`
+- Death handling: respawn with 50% HP + 2 seconds invincibility
+
+**MineSystem** (`src/systems/MineSystem.ts`)
+- Manages mine exploration and resource gathering
+- Procedural floor generation (rocks, enemies, ladders)
+- Depth progression system (deeper floors have better rewards)
+- Floor difficulty scaling
+
+**WeatherSystem** (`src/systems/WeatherSystem.ts`)
+- Daily weather generation based on season
+- **Weather types:** SUNNY, CLOUDY, RAINY, STORMY, SNOWY, FOGGY
+- Weather affects: crop growth, fish availability, mascot dialogue
+
+**DayNightSystem** (`src/systems/DayNightSystem.ts`)
+- Visual day/night cycle overlays
+- **4 time periods:** MORNING (6-12), AFTERNOON (12-18), EVENING (18-22), NIGHT (22-6)
+- Integrates with TimeSystem for hour tracking
+
+**ShopSystem** (`src/systems/ShopSystem.ts`)
+- Manages all shop transactions
+- Multiple shops in different regions
+- Daily stock rotation, seasonal items
+- Purchase validation (sufficient money, inventory space)
+
+**SaveSystem** (`src/systems/SaveSystem.ts`)
+- **Singleton pattern** - Use `SaveSystem.getInstance()`
+- Main save orchestration system that collects data from all game systems
+- Supports both cloud (Supabase) and local (localStorage) saves
+- **Auto-save triggers:** interval timer, day end, level up, heart event, fragment collected
+- 3 save slots with full game state serialization
+- **Events emitted:** `saveStarted`, `saveCompleted`, `saveFailed`, `loadStarted`, `loadCompleted`, `loadFailed`, `statusChanged`
+- Key methods: `saveGame(slot)`, `loadGame(slot)`, `getSaveSlots()`, `deleteSave(slot)`, `exportSave(slot)`, `importSave(slot, file)`
+- Handles beforeunload for emergency saves on browser close
+- Statistics tracking: crops harvested, fish caught, monsters defeated, playtime
+
+**SaveService** (`src/systems/SaveService.ts`)
+- **Singleton** handling low-level save operations
+- **Cloud operations:** `uploadSave()`, `downloadSave()`, `listCloudSaves()`, `deleteCloudSave()`
+- **Local operations:** `saveLocal()`, `loadLocal()`, `listLocalSaves()`, `deleteLocal()`
+- **Sync logic:** `syncSaves()` - compares cloud vs local, detects conflicts
+- **Conflict resolution:** `resolveConflict(slot, 'cloud' | 'local' | 'newest')`
+- **Export/Import:** JSON file export/import for manual backups
+- localStorage key prefix: `bbnexdo_save_`
+- Save version tracking for future migrations
+
+### Authentication System
+
+**Supabase Client** (`src/auth/supabase.ts`)
+- Initializes Supabase client from environment variables
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` required
+- Gracefully handles missing credentials (auth features disabled)
+- Helper: `isSupabaseConfigured()` - checks if Supabase is available
+
+**AuthService** (`src/auth/AuthService.ts`)
+- **Singleton pattern** - Use `AuthService.getInstance()`
+- Email/password authentication: `signUp()`, `signIn()`, `signOut()`
+- OAuth support: `signInWithGoogle()` (redirects to Google OAuth)
+- Password reset: `resetPassword(email)`
+- Session management: `getCurrentUser()`, `getSession()`, `onAuthStateChange()`
+- Player profile management: creates profile on signup, tracks playtime
+- All methods return `AuthResult`: `{ success, user?, session?, error? }`
+
+**LoginPage** (`src/auth/LoginPage.ts`)
+- HTML-based login UI (not Phaser)
+- Three forms: Login, Signup, Forgot Password
+- Form validation with user-friendly error messages
+- Google OAuth button integration
+- Auto-checks for existing session on load
+- Shows game container on successful auth
+
+**Database Schema** (`supabase/schema.sql`)
+- **player_profiles table:** id (UUID), display_name, created_at, last_played, total_playtime
+- **game_saves table:** user_id, slot_number (1-3), save_data (JSONB), metadata columns
+- Row Level Security enabled - users can only access their own data
+- Auto-updated timestamps via trigger
+
+**Environment Setup:**
+```bash
+# Copy .env.example to .env and fill in Supabase credentials
+cp .env.example .env
+# Get credentials from https://supabase.com/dashboard
+```
+
+**Application Startup Flow** (`src/main.ts`):
+1. Window load event triggers
+2. Check `isSupabaseConfigured()`:
+   - **If false:** Skip auth, show game container directly, initialize Phaser game
+   - **If true:** Initialize LoginPage, check for existing session
+3. If existing session found → auto-start game
+4. If no session → show login form
+5. On successful auth → `initializeGame()` creates Phaser instance
+
+**Graceful Degradation:**
+- Game works fully offline without Supabase credentials
+- Auth features simply disabled when `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` missing
+- Saves fall back to localStorage-only mode
+
 ### Entity Integration
 
 **Player** (`src/entities/Player.ts`)
@@ -137,6 +330,34 @@ UIScene (overlay)
 - Quality system based on watering consistency (NORMAL, SILVER, GOLD, IRIDIUM)
 - Multi-harvest support with `canRegrow()` and `resetForRegrowth()` methods
 - Price calculation includes quality multipliers (1.0x to 2.0x)
+
+**MemoryFragment** (`src/entities/MemoryFragment.ts`)
+- Glowing, floating crystal entity placed in game world
+- **Visual effects:** outer glow (pulsing alpha), pulsing ring, floating animation
+- Interaction range: 48 pixels, shows "Press E to collect" prompt
+- 12 fragment colors: WHITE, ORANGE, BROWN, GRAY, BLACK, GREEN, LIGHT_BLUE, GOLD, PURPLE, CYAN, RED, RAINBOW
+- Checks requirements dynamically using MemorySystem
+
+**MineRock** (`src/entities/MineRock.ts`)
+- Breakable rock entity in mines
+- Health points based on rock type
+- Yields ores/gems when broken
+- Visual damage states
+
+**MineEnemy** (`src/entities/MineEnemy.ts`)
+- AI-controlled enemy in mines
+- Movement patterns, attack behavior
+- HP, attack damage, knockback
+- Drops items on defeat
+
+**Bed** (`src/entities/Bed.ts`)
+- Interactable bed entity for sleeping/day advance
+- Shows confirmation UI before advancing day
+- Triggers DaySummaryUI with earnings/events
+
+**Shopkeeper** (`src/entities/Shopkeeper.ts`)
+- NPC that manages shop interactions
+- Proximity detection for shop UI trigger
 
 ### Asset Generation
 
@@ -213,22 +434,105 @@ playerStats.events.on('energyChange', (energy, maxEnergy) => {
   - `getConnectionsFrom(mapId)`: Get all connections from a map
   - `areRegionsConnected(from, to)`: Check if two regions are connected
 
+**Endings** (`src/data/endings.ts`)
+- Defines 3 game endings: `RETURN_TO_DUTY`, `STAY_AS_WE_ARE`, `TRUE_HARMONY`
+- Each ending has: title, subtitle, description, unlock requirements, cutscene steps, epilogue text
+- **True Harmony requirements:** All mascots Level 10 + all 12 fragments
+- **Final choice requirements:** All mascots Level 8 + all 12 fragments
+- Helper functions: `getEndingData()`, `getFinalChoices()`, `canUnlockTrueHarmony()`
+
+**Story Events** (`src/data/storyEvents.ts`)
+- Defines major story events: `THE_GATHERING`, `FIRST_DREAM`, `THE_TRUTH_EMERGES`, `THE_FINAL_NIGHT`
+- Each event has: stage requirement, conditions, cutscene steps, flags to set
+- **Stage progression:** 0 (just arrived) → 8 (ending triggered)
+
+**Memory Fragments** (`src/data/memoryFragments.ts`)
+- Defines all 12 memory fragments with locations, requirements, content
+- **Requirement types:** NONE, MASCOT_LEVEL, ALL_MASCOTS_LEVEL, FRAGMENTS_COLLECTED, STORY_FLAG
+- Each fragment has: name, location, mapId, tile coordinates, requirement, content, color, hint
+- Helper functions: `getFragmentData()`, `getAllFragmentIds()`, `getTotalFragmentCount()`
+
+**Flashbacks** (`src/data/flashbacks.ts`)
+- Defines flashback cutscenes for each fragment
+- Each flashback contains: id, title, cutscene steps, skippable flag
+- Cutscene steps include dialogue, narration, fades, camera shakes
+
+**Heart Events** (`src/data/heartEvents.ts`)
+- Defines heart events for each mascot at friendship levels 2, 4, 6, 8, 10
+- **6 mascots:** Catbbi, Dalring, MyngMyng, Hantatpung, Samhani, Woonbaby
+- Each event has: conditions (level, location, time, weather, flags), cutscene steps, priority, repeatable flag
+
+**Hangout Requests** (`src/data/hangoutRequests.ts`)
+- Hangout request message templates for each mascot (3-5 variations each)
+- Response options: "Let's do it!" or "Sorry, maybe later"
+- Helper functions: `getRandomHangoutRequest()`, `getRandomBirthdayReminder()`
+
+**Hangout Dialogue** (`src/data/hangoutDialogue.ts`)
+- Dialogue lines for each mascot during hangout activities
+- Organized by: mascot, activity type, mood level
+- Each mascot has unique personality in dialogue
+
+**Birthdays** (`src/data/birthdays.ts`)
+- Defines birthday (day + season) for each mascot
+- **Birthdays:** Catbbi (Spring 7), Dalring (Summer 14), MyngMyng (Autumn 21), Hantatpung (Winter 28), Samhani (Spring 28), Woonbaby (Summer 1)
+- Helper functions: `getMascotBirthday()`, `isMascotBirthday()`, `getTodayBirthdays()`
+
+**Fish** (`src/data/fish.ts`)
+- Defines 24+ fish species with: name, rarity, size range, base price, season, time of day, locations
+- **Rarities:** COMMON, UNCOMMON, RARE, LEGENDARY
+- Quality multipliers: NORMAL 1.0x, SILVER 1.25x, GOLD 1.5x, IRIDIUM 2.0x
+- Helper functions: `getFishData()`, `getAvailableFish()`, `generateFishSize()`, `calculateFishPrice()`
+
+**Fishing Spots** (`src/data/fishingSpots.ts`)
+- Defines fishing spot locations on each map
+- Each spot has: map, tile coordinates, radius, bite time range, fish available
+- Multiple spots per region (ocean, river, pond)
+- Helper functions: `getFishingSpot()`, `getNearbyFishingSpot()`, `getFishAtSpot()`
+
+**Mining** (`src/data/mining.ts`)
+- Defines: ore types, gem types, rock configurations, floor layouts
+- Difficulty scaling formulas
+- Drop rate tables per floor depth
+- Enemy spawn rates
+
+**Shops** (`src/data/shops.ts`)
+- Defines shops in each region
+- **Shop types:** General Store, Seed Shop, Fish Market, Tool Shop, Mine Shop
+- Each shop has: location, shopkeeper, stock list, seasonal items
+
+**Seasons** (`src/data/seasons.ts`)
+- Enhanced season data with weather probabilities
+- **6 seasons:** SPRING, SUMMER, AUTUMN, WINTER, MYSTIC, DREAM (28 days each)
+- TimeOfDay enum: MORNING, AFTERNOON, EVENING, NIGHT
+- DayOfWeek enum: MONDAY through SUNDAY
+- Helper functions: `getTimeOfDay()`, `getDayOfWeek()`, `getSeasonName()`
+
 ### Testing Strategy
 
 Tests use Vitest with custom Phaser mocking:
 - Phaser is mocked in `src/__tests__/setup.ts` to avoid canvas errors
 - Mock includes Scene, Events.EventEmitter, GameObjects.Sprite with `setVisible()` and `setAlpha()` for visibility testing
 - All tests are isolated (no shared state between test suites)
-- **Current coverage: 424 tests across 13 test files** ✅
+- **Current coverage: 750+ tests across 32+ test files**
+- **Core Systems:**
   - **Data Layer:** Items (11), Crops (31), Maps (36), RegionConnections (25)
   - **Systems:** PlayerStats (25), TimeSystem (29), ToolSystem (32), MapManager (53), FarmingSystem (44)
   - **Entities:** FarmTile (21), Crop (23), ShippingBin (26), TransitionZone (22)
-- **Progression System Tests:**
-  - Friendship level tracking (0-10 per mascot)
-  - Item unlock system (set-based)
-  - Story event completion (set-based)
-  - Region connection validation with unlock requirements
-  - Transition effect types (Walk, Train, Dive, Mountain)
+- **Story & Progression:**
+  - StoryFlags (27), StorySystem (30+), MemorySystem (25), CutsceneSystem (28)
+  - HeartEventTrigger (22), endings data, storyEvents data, memoryFragments data, flashbacks data, heartEvents data
+- **Social Systems:**
+  - HangoutSystem (31), MessageSystem (24)
+  - hangoutRequests data, hangoutDialogue data, birthdays data
+- **Activity Systems:**
+  - FishingSystem (28), CombatSystem (25), WeatherSystem (18), DayNightSystem (15)
+  - ShopSystem (20), MineSystem (22)
+  - fish data, fishingSpots data, mining data, shops data
+- **Auth & Save Systems:**
+  - AuthService, SaveService, SaveSystem
+  - SaveIndicatorUI, SaveMenuUI
+- **Scene Tests:**
+  - EndingScene (12) - choice flow, cutscene playback
 
 ### Type Safety Considerations
 
@@ -539,3 +843,113 @@ To add a new tool:
 6. Listen for event in GameScene's `setupToolSystemEvents()`
 7. Add to toolbar mapping in `GameScene.handleToolbarSelection()`
 8. Write tests in `src/__tests__/systems/ToolSystem.test.ts`
+
+### UI Components
+
+**Story & Cutscene UI:**
+- **CutsceneUI** (`src/ui/CutsceneUI.ts`) - Full-screen dialogue box with speaker name, choice selection, "Press SPACE to continue" prompt (depth 900+)
+- **StoryProgressUI** (`src/ui/StoryProgressUI.ts`) - Modal showing current story stage, fragment progress, events completed
+- **FlashbackUI** (`src/ui/FlashbackUI.ts`) - Dialogue box for flashback scenes with dark theme
+- **MemoryCollectionUI** (`src/ui/MemoryCollectionUI.ts`) - Grid showing all 12 fragments, "NEW" badges, click to replay
+
+**Social UI:**
+- **HangoutUI** (`src/ui/HangoutUI.ts`) - Current hangout status, mood indicator, activity selection
+- **PhoneUI** (`src/ui/PhoneUI.ts`) - Phone-style message inbox with two views (inbox list, detail view), type-specific colors
+
+**Activity UI:**
+- **FishingMinigame** (`src/ui/FishingMinigame.ts`) - Timing-based minigame, moving bar with target zone
+- **FishCaughtUI** (`src/ui/FishCaughtUI.ts`) - Caught fish details with "NEW" badge for first catch
+- **ShopUI** (`src/ui/ShopUI.ts`) - Modal shop interface with item grid, category tabs, hover tooltips
+- **MineHUD** (`src/ui/MineHUD.ts`) - Overlay showing floor number, HP bar, enemy counter
+
+**Game Flow UI:**
+- **DaySummaryUI** (`src/ui/DaySummaryUI.ts`) - Enhanced with fishing/mining/combat stats, seasonal summary
+
+**Save UI:**
+- **SaveMenuUI** (`src/ui/SaveMenuUI.ts`) - Modal save slot selection with 3 slots, load/save/delete/export/import, cloud sync status indicator (depth 2000+)
+- **SaveIndicatorUI** (`src/ui/SaveIndicatorUI.ts`) - Small corner icon showing save status (saving/saved/error) with animations (depth 1500+)
+
+### Story Progression System
+
+The game features a 9-stage story progression system:
+
+**Story Stages:**
+- Stage 0: Just arrived (haven't met anyone)
+- Stage 1: Met all 6 mascots
+- Stage 2: At least one mascot Level 5+
+- Stage 3: First memory fragment found
+- Stage 4: All mascots Level 5+
+- Stage 5: Fragment 8 viewed (revelation)
+- Stage 6: Fragment 11 viewed (The Fracture)
+- Stage 7: Ready for ending (12 fragments, all Level 8+)
+- Stage 8: Ending triggered
+
+**Memory Fragment Progression:**
+- Fragment 1: "The Beginning" (Village Shrine, no requirements)
+- Fragments 2-7: Guardian-specific memories (requires specific mascot friendships)
+- Fragment 8: "The Perfect Harmony" (requires all mascots Level 5+)
+- Fragments 9-10: Progressive requirements
+- Fragment 11: "The Fracture" (requires 10 fragments)
+- Fragment 12: "The Choice" (requires all mascots Level 8+)
+
+**Three Game Endings:**
+1. **Return to Duty** - Player chooses to return to their original duty
+2. **Stay As We Are** - Player chooses to stay with current life
+3. **True Harmony** - Secret ending (requires all mascots Level 10 + all 12 fragments)
+
+**Ending Flow:**
+```typescript
+// EndingScene phases
+1. Intro Phase (common for all endings)
+2. Choice Phase (player selects ending)
+3. Ending Phase (cutscene based on choice)
+4. Epilogue (text display)
+5. Transition to CreditsScene
+```
+
+### Credits Scene
+
+**CreditsScene** (`src/scenes/CreditsScene.ts`):
+- Scrolling credits with themed colors based on ending achieved
+- **Three visual themes:**
+  - Return to Duty: Blue/gold
+  - Stay As We Are: Pink
+  - True Harmony: Green/rainbow with shimmer effect
+- Displays: development credits, guardian names, region names, technology used, special thanks
+- Controls: SPACE to speed up scroll, ESC to skip
+- Auto-scrolls from bottom to top, shows "Press any key" when complete
+
+### Save Data Structure
+
+The `SaveData` interface defines the complete game state saved to cloud/local storage:
+
+```typescript
+interface SaveData {
+  meta: {
+    slot: number;
+    playerName: string;
+    day: number;
+    season: string;
+    year: number;
+    location: string;
+    playtime: number;      // seconds
+    lastSaved: string;     // ISO timestamp
+    version: string;
+  };
+  time: { minute, hour, day, season, year, totalDays };
+  player: { energy, maxEnergy, money, position: {x, y}, currentMapId };
+  inventory: { mainSlots, toolbarSlots, selectedToolbarIndex };
+  friendships: Record<mascotId, { level, points, heartEventsCompleted[], ... }>;
+  storyFlags: { flags, completedEvents[], secretsFound[], choicesMade };
+  memory: { collectedFragments[], viewedFragments[], storyProgress };
+  farmStates: Record<mapId, serializedFarmState>;
+  achievements: string[];
+  statistics: { cropsHarvested, fishCaught, monstersDefeated, daysPlayed, totalEarnings };
+}
+```
+
+**Save/Load Integration:**
+- SaveSystem initializes in GameScene's `create()` with: scene, timeSystem, playerStats, player position
+- Auto-save triggers can be configured via `setAutoSaveConfig()`
+- Quick save: Press designated key to save to current slot
+- Access save menu: Opens SaveMenuUI for slot management

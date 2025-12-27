@@ -8,6 +8,7 @@ import { ToolSystem } from '../systems/ToolSystem';
 import { FarmingSystem } from '../systems/FarmingSystem';
 import { FishingSystem, FishingState, CaughtFish } from '../systems/FishingSystem';
 import { InventorySystem } from '../systems/InventorySystem';
+import { SaveSystem } from '../systems/SaveSystem';
 import { ShippingBin } from '../entities/ShippingBin';
 import { ShippingUI } from '../ui/ShippingUI';
 import { DaySummaryUI } from '../ui/DaySummaryUI';
@@ -15,6 +16,8 @@ import { FastTravelUI } from '../ui/FastTravelUI';
 import { RegionLockUI } from '../ui/RegionLockUI';
 import { FishingMinigame } from '../ui/FishingMinigame';
 import { FishCaughtUI } from '../ui/FishCaughtUI';
+import { SaveIndicatorUI } from '../ui/SaveIndicatorUI';
+import { SaveMenuUI, SaveMenuMode } from '../ui/SaveMenuUI';
 import { TOOL_IDS } from '../data/items';
 import { SEED_IDS, CropQuality } from '../data/crops';
 import { MapManager } from '../systems/MapManager';
@@ -49,6 +52,9 @@ export class GameScene extends Phaser.Scene {
   private regionLockUI!: RegionLockUI;
   private fishingMinigame!: FishingMinigame;
   private fishCaughtUI!: FishCaughtUI;
+  private saveIndicatorUI!: SaveIndicatorUI;
+  private saveMenuUI!: SaveMenuUI;
+  private saveSystem!: SaveSystem;
   private interactionPrompt?: Phaser.GameObjects.Text;
 
   // Map management
@@ -159,6 +165,24 @@ export class GameScene extends Phaser.Scene {
     this.regionLockUI = new RegionLockUI(this);
     this.fishingMinigame = new FishingMinigame(this);
     this.fishCaughtUI = new FishCaughtUI(this);
+    this.saveIndicatorUI = new SaveIndicatorUI(this);
+    this.saveMenuUI = new SaveMenuUI(this, SaveMenuMode.SAVE);
+
+    // Initialize save system
+    this.saveSystem = SaveSystem.getInstance();
+    this.saveSystem.initialize(this, this.timeSystem, this.playerStats, this.player);
+
+    // Set up save menu callbacks
+    this.saveMenuUI.onSave$((slot: number) => {
+      this.saveSystem.setCurrentSlot(slot);
+      this.saveSystem.saveGame(slot);
+      this.saveMenuUI.hide();
+    });
+
+    this.saveMenuUI.onClose$(() => {
+      // Resume game time when save menu closes
+      this.timeSystem.resume();
+    });
 
     // Set up fishing system events
     this.setupFishingSystemEvents();
@@ -185,6 +209,22 @@ export class GameScene extends Phaser.Scene {
 
     this.input.keyboard!.on('keydown-ESC', () => {
       this.returnToMenu();
+    });
+
+    // Save menu (F5)
+    this.input.keyboard!.on('keydown-F5', () => {
+      if (!this.isTransitioning && !this.saveMenuUI.isShowing()) {
+        this.timeSystem.pause();
+        this.saveMenuUI.show();
+      }
+    });
+
+    // Quick save (Ctrl+S)
+    this.input.keyboard!.on('keydown-S', (event: KeyboardEvent) => {
+      if (event.ctrlKey && !this.isTransitioning) {
+        event.preventDefault();
+        this.saveSystem.saveGame();
+      }
     });
 
     // Listen for fast travel requests
@@ -996,9 +1036,10 @@ export class GameScene extends Phaser.Scene {
     const shippedItems = this.shippingBin.getShippedItems();
     const totalEarnings = this.shippingBin.calculateTotal();
 
-    // Add money to player
+    // Add money to player and track statistics
     if (totalEarnings > 0) {
       this.playerStats.addMoney(totalEarnings);
+      this.saveSystem.incrementStat('totalEarnings', totalEarnings);
     }
 
     // Show day summary
@@ -1057,6 +1098,9 @@ export class GameScene extends Phaser.Scene {
           console.log(
             `Harvested ${result.itemName} (${result.quality}) - Add to shipping bin to sell!`
           );
+
+          // Track statistics
+          this.saveSystem.incrementStat('cropsHarvested', result.quantity || 1);
 
           // Add harvested item to shipping bin automatically
           if (this.shippingBin) {
@@ -1144,6 +1188,10 @@ export class GameScene extends Phaser.Scene {
     // Show caught fish UI
     this.fishingSystem.events.on('fishCaught', (caughtFish: CaughtFish) => {
       console.log(`🐟 Caught: ${caughtFish.fish.name} (${caughtFish.size}cm, ${caughtFish.quality})`);
+
+      // Track statistics
+      this.saveSystem.incrementStat('fishCaught');
+
       this.fishCaughtUI.show(caughtFish, () => {
         // Add fish to shipping bin for selling
         // FishQuality and CropQuality have the same values, so we can cast
@@ -1261,7 +1309,11 @@ export class GameScene extends Phaser.Scene {
       this.fastTravelUI.destroy();
       this.fishingMinigame.destroy();
       this.fishCaughtUI.destroy();
+      this.saveIndicatorUI.destroy();
+      this.saveMenuUI.destroy();
+      this.saveSystem.destroy();
       HangoutSystem.reset();
+      SaveSystem.reset();
 
       // Stop UI scene
       this.scene.stop(GAME_SETTINGS.SCENE_KEYS.UI);

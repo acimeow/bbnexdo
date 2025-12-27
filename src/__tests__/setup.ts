@@ -224,6 +224,16 @@ vi.mock('phaser', () => {
         Color: {
           IntegerToColor: (_color: number) => ({
             rgba: '#ffffff',
+            darken: (_amount: number) => ({
+              color: 0x000000,
+            }),
+            lighten: (_amount: number) => ({
+              color: 0xffffff,
+            }),
+          }),
+          ValueToColor: (_value: any) => ({
+            rgba: '#ffffff',
+            color: 0xffffff,
           }),
         },
       },
