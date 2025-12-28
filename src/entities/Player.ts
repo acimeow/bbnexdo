@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { ToolSystem } from '../systems/ToolSystem';
 import { InventorySystem, InventorySlot } from '../systems/InventorySystem';
 import { ItemType, TOOL_IDS } from '../data/items';
-import { FishingSystem, FishingState } from '../systems/FishingSystem';
+import { FishingSystem } from '../systems/FishingSystem';
+import { EffectsSystem } from '../systems/EffectsSystem';
+import { ParticleType } from '../effects/Particles';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -13,8 +15,13 @@ export class Player extends Phaser.GameObjects.Sprite {
   private toolSystem: ToolSystem | null = null;
   private inventorySystem: InventorySystem | null = null;
   private fishingSystem: FishingSystem | null = null;
+  private effectsSystem: EffectsSystem | null = null;
   private isUsingTool: boolean = false;
   private isFishing: boolean = false;
+
+  // Dust trail tracking
+  private dustTimer: number = 0;
+  private dustInterval: number = 150; // ms between dust particles
 
   // Fishing visuals
   private fishingLine?: Phaser.GameObjects.Graphics;
@@ -129,6 +136,13 @@ export class Player extends Phaser.GameObjects.Sprite {
   }
 
   /**
+   * Set the effects system for the player
+   */
+  public setEffectsSystem(effectsSystem: EffectsSystem): void {
+    this.effectsSystem = effectsSystem;
+  }
+
+  /**
    * Set the fishing system for the player
    */
   public setFishingSystem(fishingSystem: FishingSystem): void {
@@ -223,8 +237,9 @@ export class Player extends Phaser.GameObjects.Sprite {
    * Update player movement based on velocity
    * @param velocityX Horizontal velocity
    * @param velocityY Vertical velocity
+   * @param delta Optional delta time for dust particles
    */
-  public updateMovement(velocityX: number, velocityY: number): void {
+  public updateMovement(velocityX: number, velocityY: number, delta: number = 16): void {
     // Prevent movement during tool use or fishing
     if (this.isUsingTool || this.isFishing) {
       this.body.setVelocity(0, 0);
@@ -242,8 +257,35 @@ export class Player extends Phaser.GameObjects.Sprite {
       );
     }
 
+    // Track if moving and create dust particles
+    const isMoving = velocityX !== 0 || velocityY !== 0;
+    if (isMoving) {
+      this.dustTimer += delta;
+      if (this.dustTimer >= this.dustInterval) {
+        this.createDustParticles();
+        this.dustTimer = 0;
+      }
+    } else {
+      this.dustTimer = 0;
+    }
+
     // Update animation based on movement
     this.updateAnimation(velocityX, velocityY);
+  }
+
+  /**
+   * Create dust particles at player's feet
+   */
+  private createDustParticles(): void {
+    if (!this.effectsSystem || !this.effectsSystem.isInitialized()) return;
+
+    // Spawn dust at player's feet (offset below sprite)
+    this.effectsSystem.spawnParticles(
+      ParticleType.DUST,
+      this.x,
+      this.y + 20,
+      { count: 2 }
+    );
   }
 
   /**
@@ -397,10 +439,62 @@ export class Player extends Phaser.GameObjects.Sprite {
       ease: 'Quad.easeOut',
     });
 
+    // Spawn tool-specific particles
+    this.spawnToolParticles();
+
     // Play attack animation based on direction
     const animKey = `tool_${this.currentDirection}`;
     if (this.scene.anims.exists(animKey)) {
       this.play(animKey);
+    }
+  }
+
+  /**
+   * Spawn particles based on currently equipped tool
+   */
+  private spawnToolParticles(): void {
+    if (!this.effectsSystem || !this.effectsSystem.isInitialized()) return;
+
+    const equipped = this.getEquippedItem();
+    if (!equipped.item) return;
+
+    // Calculate target position based on facing direction
+    const tileSize = 32;
+    let targetX = this.x;
+    let targetY = this.y;
+
+    switch (this.currentDirection) {
+      case 'up':
+        targetY -= tileSize;
+        break;
+      case 'down':
+        targetY += tileSize;
+        break;
+      case 'left':
+        targetX -= tileSize;
+        break;
+      case 'right':
+        targetX += tileSize;
+        break;
+    }
+
+    // Spawn particles based on tool type
+    switch (equipped.item.id) {
+      case TOOL_IDS.HOE:
+        this.effectsSystem.spawnParticles(ParticleType.DIRT, targetX, targetY);
+        break;
+      case TOOL_IDS.WATERING_CAN:
+        this.effectsSystem.spawnParticles(ParticleType.WATER, targetX, targetY - 10);
+        break;
+      case TOOL_IDS.SCYTHE:
+        this.effectsSystem.spawnParticles(ParticleType.GRASS, targetX, targetY);
+        break;
+      case TOOL_IDS.AXE:
+        this.effectsSystem.spawnParticles(ParticleType.WOOD, targetX, targetY);
+        break;
+      case TOOL_IDS.PICKAXE:
+        this.effectsSystem.spawnParticles(ParticleType.MINING, targetX, targetY);
+        break;
     }
   }
 
@@ -504,6 +598,44 @@ export class Player extends Phaser.GameObjects.Sprite {
       yoyo: true,
       ease: 'Quad.easeOut',
     });
+
+    // Add splash effect at water target
+    this.scene.time.delayedCall(250, () => {
+      this.createFishingSplash();
+    });
+  }
+
+  /**
+   * Create splash effect for fishing
+   */
+  private createFishingSplash(): void {
+    if (!this.effectsSystem || !this.effectsSystem.isInitialized()) return;
+
+    // Calculate target position based on facing direction
+    const tileSize = 32;
+    let targetX = this.x;
+    let targetY = this.y;
+
+    switch (this.currentDirection) {
+      case 'up':
+        targetY -= tileSize * 2;
+        break;
+      case 'down':
+        targetY += tileSize * 2;
+        break;
+      case 'left':
+        targetX -= tileSize * 2;
+        break;
+      case 'right':
+        targetX += tileSize * 2;
+        break;
+    }
+
+    // Spawn splash particles
+    this.effectsSystem.spawnParticles(ParticleType.FISH_SPLASH, targetX, targetY);
+
+    // Create ripple effect
+    this.effectsSystem.createRipple(targetX, targetY);
   }
 
   /**

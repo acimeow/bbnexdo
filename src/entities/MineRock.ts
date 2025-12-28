@@ -216,54 +216,84 @@ export class MineRock extends Phaser.GameObjects.Sprite {
    * Shake effect when hit
    */
   private shake(): void {
-    if (this.isShaking) return;
+    if (this.isShaking || !this.active) return;
 
     this.isShaking = true;
     const shakeAmount = 3;
     const shakeDuration = 50;
 
-    this.scene.tweens.add({
-      targets: this,
-      x: this.originalX + shakeAmount,
-      duration: shakeDuration,
-      yoyo: true,
-      repeat: 2,
-      onComplete: () => {
-        this.x = this.originalX;
-        this.isShaking = false;
-      },
-    });
+    try {
+      this.scene.tweens.add({
+        targets: this,
+        x: this.originalX + shakeAmount,
+        duration: shakeDuration,
+        yoyo: true,
+        repeat: 2,
+        onComplete: () => {
+          if (this.active) {
+            this.x = this.originalX;
+          }
+          this.isShaking = false;
+        },
+      });
+    } catch (e) {
+      this.isShaking = false;
+      console.warn('Shake effect error:', e);
+    }
   }
 
   /**
    * Flash white when hit
    */
   private flashWhite(): void {
-    this.setTint(0xffffff);
-    this.scene.time.delayedCall(100, () => {
-      if (this.active) {
-        this.setTint(this.oreData.color);
-      }
-    });
+    if (!this.active) return;
+
+    try {
+      this.setTint(0xffffff);
+      this.scene.time.delayedCall(100, () => {
+        if (this.active) {
+          this.setTint(this.oreData.color);
+        }
+      });
+    } catch (e) {
+      console.warn('Flash effect error:', e);
+    }
   }
 
   /**
    * Play break effect
    */
   private playBreakEffect(): void {
-    // Create particle effect
-    const particles = this.scene.add.particles(this.x, this.y, 'ore_particle', {
-      speed: { min: 50, max: 100 },
-      scale: { start: 0.5, end: 0 },
-      lifespan: 300,
-      quantity: 5,
-      tint: this.oreData.color,
-    });
+    // Create simple visual feedback instead of particles (more reliable)
+    try {
+      // Create a few small rectangles that fly outward
+      for (let i = 0; i < 5; i++) {
+        const angle = (Math.PI * 2 / 5) * i;
+        const particle = this.scene.add.rectangle(
+          this.x,
+          this.y,
+          4,
+          4,
+          this.oreData.color
+        );
+        particle.setDepth(50);
 
-    // Stop emitting after burst
-    this.scene.time.delayedCall(50, () => {
-      particles.destroy();
-    });
+        this.scene.tweens.add({
+          targets: particle,
+          x: this.x + Math.cos(angle) * 30,
+          y: this.y + Math.sin(angle) * 30,
+          alpha: 0,
+          scale: 0,
+          duration: 300,
+          onComplete: () => {
+            particle.destroy();
+          },
+        });
+      }
+    } catch (e) {
+      // Ignore particle errors
+      console.warn('Break effect error:', e);
+    }
 
     // Fade out and destroy
     this.scene.tweens.add({

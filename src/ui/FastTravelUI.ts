@@ -430,11 +430,13 @@ export class FastTravelUI {
    * Toggle visibility
    */
   public toggle(): void {
+    console.log('FastTravelUI.toggle() called, isVisible:', this.isVisible);
     if (this.isVisible) {
       this.hide();
     } else {
       this.show();
     }
+    console.log('FastTravelUI.toggle() done, isVisible now:', this.isVisible);
   }
 
   /**

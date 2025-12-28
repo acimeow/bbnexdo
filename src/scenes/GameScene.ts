@@ -18,6 +18,7 @@ import { FishingMinigame } from '../ui/FishingMinigame';
 import { FishCaughtUI } from '../ui/FishCaughtUI';
 import { SaveIndicatorUI } from '../ui/SaveIndicatorUI';
 import { SaveMenuUI, SaveMenuMode } from '../ui/SaveMenuUI';
+import { PhoneUI } from '../ui/PhoneUI';
 import { TOOL_IDS } from '../data/items';
 import { SEED_IDS, CropQuality } from '../data/crops';
 import { MapManager } from '../systems/MapManager';
@@ -27,6 +28,10 @@ import { TransitionEffect } from '../data/regionConnections';
 import { HangoutSystem, HangoutActivity } from '../systems/HangoutSystem';
 import { HangoutAI } from '../systems/HangoutAI';
 import { HangoutUI } from '../ui/HangoutUI';
+import { AudioSystem } from '../systems/AudioSystem';
+import { SettingsUI } from '../ui/SettingsUI';
+import { SFXId } from '../data/audio';
+import { EventBus, GameEvent } from '../systems/EventBus';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -55,6 +60,9 @@ export class GameScene extends Phaser.Scene {
   private saveIndicatorUI!: SaveIndicatorUI;
   private saveMenuUI!: SaveMenuUI;
   private saveSystem!: SaveSystem;
+  private audioSystem!: AudioSystem;
+  private settingsUI!: SettingsUI;
+  private phoneUI!: PhoneUI;
   private interactionPrompt?: Phaser.GameObjects.Text;
 
   // Map management
@@ -74,7 +82,13 @@ export class GameScene extends Phaser.Scene {
     console.log('Use Tool: SPACE');
     console.log('Interact: E');
     console.log('Fast Travel: M');
+    console.log('Phone: P');
+    console.log('Settings: O');
     console.log('========================');
+
+    // CRITICAL: Reset state flags on scene (re)creation
+    this.isTransitioning = false;
+    this.transitionZones = [];
 
     // Initialize MapManager singleton
     this.mapManager = MapManager.getInstance();
@@ -89,6 +103,13 @@ export class GameScene extends Phaser.Scene {
 
     if (fromMine) {
       console.log(`Returned from mine${diedInMine ? ' (died)' : ''}`);
+      console.log('Scene data:', sceneData);
+    }
+
+    // Ensure input is enabled
+    this.input.enabled = true;
+    if (this.input.keyboard) {
+      this.input.keyboard.enabled = true;
     }
 
     // Initialize game systems BEFORE loading map
@@ -112,6 +133,7 @@ export class GameScene extends Phaser.Scene {
     // Initialize input manager
     this.inputManager = InputManager.getInstance();
     this.inputManager.initialize(this);
+    console.log('InputManager initialized for GameScene');
 
     // Create interaction prompt (used for shipping bins and transitions)
     this.interactionPrompt = this.add.text(0, 0, 'Press E', {
@@ -172,6 +194,19 @@ export class GameScene extends Phaser.Scene {
     this.saveSystem = SaveSystem.getInstance();
     this.saveSystem.initialize(this, this.timeSystem, this.playerStats, this.player);
 
+    // Initialize audio system
+    this.audioSystem = AudioSystem.getInstance();
+    this.audioSystem.initialize(this);
+
+    // Create settings UI
+    this.settingsUI = new SettingsUI(this);
+
+    // Create phone UI
+    this.phoneUI = new PhoneUI(this);
+
+    // Play initial region music
+    this.audioSystem.playRegionMusic(mapId);
+
     // Set up save menu callbacks
     this.saveMenuUI.onSave$((slot: number) => {
       this.saveSystem.setCurrentSlot(slot);
@@ -201,15 +236,38 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Keyboard bindings
-    this.input.keyboard!.on('keydown-M', () => {
-      if (!this.isTransitioning) {
-        this.fastTravelUI.toggle();
+    console.log('Setting up keyboard bindings...');
+    console.log('this.input.keyboard exists:', !!this.input.keyboard);
+
+    if (!this.input.keyboard) {
+      console.error('CRITICAL: this.input.keyboard is null!');
+      // Try to create keyboard input
+      this.input.keyboard = this.input.keyboard || new Phaser.Input.Keyboard.KeyboardPlugin(this.input);
+    }
+
+    this.input.keyboard.on('keydown-M', () => {
+      try {
+        console.log('M key pressed! isTransitioning:', this.isTransitioning, 'currentMap:', this.currentMapId);
+        if (!this.isTransitioning) {
+          console.log('Opening fast travel UI');
+          if (this.fastTravelUI) {
+            this.fastTravelUI.toggle();
+            console.log('Fast travel UI toggled successfully');
+          } else {
+            console.error('fastTravelUI is not initialized!');
+          }
+        } else {
+          console.log('Fast travel blocked by isTransitioning');
+        }
+      } catch (e) {
+        console.error('Error in M key handler:', e);
       }
     });
 
-    this.input.keyboard!.on('keydown-ESC', () => {
+    this.input.keyboard.on('keydown-ESC', () => {
       this.returnToMenu();
     });
+    console.log('Keyboard bindings set up complete');
 
     // Save menu (F5)
     this.input.keyboard!.on('keydown-F5', () => {
@@ -227,6 +285,29 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
+    // Settings menu (O key)
+    this.input.keyboard!.on('keydown-O', () => {
+      if (!this.isTransitioning && !this.saveMenuUI.isShowing()) {
+        this.settingsUI.toggle();
+      }
+    });
+
+    // Phone (P key)
+    this.input.keyboard!.on('keydown-P', () => {
+      if (!this.isTransitioning && !this.saveMenuUI.isShowing() && !this.settingsUI.isShowing()) {
+        this.phoneUI.toggle();
+      }
+    });
+
+    // Listen for global game events via EventBus
+    const eventBus = EventBus.getInstance();
+    eventBus.on(GameEvent.FRIENDSHIP_LEVEL_UP, () => {
+      this.audioSystem.playSFX(SFXId.FRIENDSHIP_UP);
+    });
+    eventBus.on(GameEvent.REGION_UNLOCK, () => {
+      this.audioSystem.playSFX(SFXId.UNLOCK);
+    });
+
     // Listen for fast travel requests
     this.events.on('requestFastTravel', (targetMapId: MapId) => {
       console.log(`🚀 Fast travel requested to ${targetMapId}`);
@@ -242,19 +323,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(): void {
-    // Get movement input from InputManager
-    const input = this.inputManager.getMovementInput();
+    try {
+      // Safety check - ensure player exists
+      if (!this.player || !this.player.active) {
+        return;
+      }
 
-    // Check input states ONCE at the start of the frame
-    const interactionPressed = this.inputManager.isInteractionPressed();
+      // Get movement input from InputManager
+      const input = this.inputManager.getMovementInput();
 
-    // Calculate velocity based on input and player speed
-    const speed = this.player.getSpeed();
-    const velocityX = input.x * speed;
-    const velocityY = input.y * speed;
+      // Check input states ONCE at the start of the frame
+      const interactionPressed = this.inputManager.isInteractionPressed();
 
-    // Update player movement
-    this.player.updateMovement(velocityX, velocityY);
+      // Calculate velocity based on input and player speed
+      const speed = this.player.getSpeed();
+      const velocityX = input.x * speed;
+      const velocityY = input.y * speed;
+
+      // Update player movement
+      this.player.updateMovement(velocityX, velocityY);
 
     // Check for tool use key (Space)
     if (this.inputManager.isToolUsePressed()) {
@@ -336,6 +423,9 @@ export class GameScene extends Phaser.Scene {
 
     // Update interaction prompt
     this.updateInteractionPrompt();
+    } catch (e) {
+      console.error('GameScene update error:', e);
+    }
   }
 
   /**
@@ -484,8 +574,10 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.fadeIn(500, 0, 0, 0);
     }
 
-    // Play region music (if specified)
-    // Future: this.sound.play(mapData.music, { loop: true });
+    // Play region music
+    if (this.audioSystem) {
+      this.audioSystem.playRegionMusic(mapId);
+    }
   }
 
   /**
@@ -1011,6 +1103,15 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
+    // Listen for hour changes to update night/day music
+    this.timeSystem.events.on('hourChange', (data: { hour: number }) => {
+      if (this.audioSystem) {
+        // Night time is 22:00 - 06:00
+        const isNight = data.hour >= 22 || data.hour < 6;
+        this.audioSystem.setNightTime(isNight);
+      }
+    });
+
     // Listen for day end (2 AM) to process shipping
     this.timeSystem.events.on('dayEnd', () => {
       this.processDayEnd();
@@ -1059,7 +1160,16 @@ export class GameScene extends Phaser.Scene {
     // Listen for tool use events
     this.toolSystem.events.on('toolUsed', (data: any) => {
       console.log(`Tool used: ${data.toolId} at tile (${data.targetX}, ${data.targetY})`);
+      // Play tool sound effect
+      this.audioSystem.playToolSFX(data.toolId);
     });
+
+    // Listen for farming system events
+    if (this.farmingSystem) {
+      this.farmingSystem.events.on('cropPlanted', () => {
+        this.audioSystem.playSFX(SFXId.PLANT_SEED);
+      });
+    }
 
     // Listen for specific tool effects and connect to farming system
     this.toolSystem.events.on('tillSoil', (data: any) => {
@@ -1098,6 +1208,9 @@ export class GameScene extends Phaser.Scene {
           console.log(
             `Harvested ${result.itemName} (${result.quality}) - Add to shipping bin to sell!`
           );
+
+          // Play harvest sound
+          this.audioSystem.playSFX(SFXId.HARVEST_CROP);
 
           // Track statistics
           this.saveSystem.incrementStat('cropsHarvested', result.quantity || 1);
@@ -1189,6 +1302,9 @@ export class GameScene extends Phaser.Scene {
     this.fishingSystem.events.on('fishCaught', (caughtFish: CaughtFish) => {
       console.log(`🐟 Caught: ${caughtFish.fish.name} (${caughtFish.size}cm, ${caughtFish.quality})`);
 
+      // Play fish catch sound
+      this.audioSystem.playSFX(SFXId.FISH_CATCH);
+
       // Track statistics
       this.saveSystem.incrementStat('fishCaught');
 
@@ -1219,6 +1335,7 @@ export class GameScene extends Phaser.Scene {
 
     this.fishingSystem.events.on('fishBite', (fish: any) => {
       console.log(`🎣 Fish bite! Press SPACE to hook: ${fish.name}`);
+      this.audioSystem.playSFX(SFXId.FISH_BITE);
     });
   }
 
@@ -1312,8 +1429,12 @@ export class GameScene extends Phaser.Scene {
       this.saveIndicatorUI.destroy();
       this.saveMenuUI.destroy();
       this.saveSystem.destroy();
+      this.settingsUI.destroy();
+      this.phoneUI.destroy();
+      this.audioSystem.stopAll();
       HangoutSystem.reset();
       SaveSystem.reset();
+      AudioSystem.reset();
 
       // Stop UI scene
       this.scene.stop(GAME_SETTINGS.SCENE_KEYS.UI);

@@ -250,6 +250,29 @@ vi.mock('phaser', () => {
             return Math.atan2(y2 - y1, x2 - x1);
           },
         },
+        Between: (min: number, max: number) => {
+          return Math.floor(Math.random() * (max - min + 1)) + min;
+        },
+        FloatBetween: (min: number, max: number) => {
+          return Math.random() * (max - min) + min;
+        },
+      },
+      Utils: {
+        Array: {
+          Shuffle: (arr: any[]) => {
+            for (let i = arr.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+          },
+        },
+      },
+      BlendModes: {
+        NORMAL: 0,
+        ADD: 1,
+        MULTIPLY: 2,
+        SCREEN: 3,
       },
       Physics: {
         Arcade: {

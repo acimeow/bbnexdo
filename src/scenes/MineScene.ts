@@ -70,6 +70,19 @@ export class MineScene extends Phaser.Scene {
    * Create scene
    */
   create(): void {
+    // CRITICAL: Reset state on scene (re)creation
+    this.isTransitioning = false;
+    this.rocks = [];
+    this.enemies = [];
+    this.colliders = [];
+    this.floorDecorations = [];
+    this.currentFloorData = null;
+
+    // Reset camera to ensure clean state
+    this.cameras.main.resetFX();
+    this.cameras.main.setAlpha(1);
+    this.cameras.main.setVisible(true);
+
     // Get system instances
     this.mineSystem = MineSystem.getInstance();
     this.combatSystem = CombatSystem.getInstance();
@@ -108,12 +121,41 @@ export class MineScene extends Phaser.Scene {
     // Setup event listeners
     this.setupEventListeners();
 
+    // Setup keyboard shortcuts for exiting mine
+    this.input.keyboard!.on('keydown-ESC', () => {
+      if (!this.isTransitioning) {
+        this.confirmExit();
+      }
+    });
+
+    this.input.keyboard!.on('keydown-M', () => {
+      if (!this.isTransitioning) {
+        this.confirmExit();
+      }
+    });
+
     // Setup camera
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
     this.cameras.main.setZoom(1.5);
 
     // Fade in
     this.cameras.main.fadeIn(300);
+
+    console.log('⛏️ === MINE CONTROLS === ⛏️');
+    console.log('Movement: WASD or Arrow Keys');
+    console.log('Attack: SPACE');
+    console.log('Mine Rock: E or SPACE (near rock)');
+    console.log('Use Ladder: E');
+    console.log('Exit Mine: M or ESC');
+    console.log('===========================');
+  }
+
+  /**
+   * Show exit confirmation or exit directly
+   */
+  private confirmExit(): void {
+    // For now, just exit directly - could add confirmation UI later
+    this.exitMine();
   }
 
   /**
@@ -340,11 +382,11 @@ export class MineScene extends Phaser.Scene {
     const spawnX = floorData.playerSpawn.x * tileSize + tileSize / 2;
     const spawnY = floorData.playerSpawn.y * tileSize + tileSize / 2;
 
-    if (!this.player) {
-      this.player = new Player(this, spawnX, spawnY);
-    } else {
-      this.player.setPosition(spawnX, spawnY);
+    // Always create a fresh player to avoid stale state issues
+    if (this.player) {
+      this.player.destroy();
     }
+    this.player = new Player(this, spawnX, spawnY);
 
     // Ensure player is visible and on top of floor
     this.player.setDepth(10);
@@ -537,14 +579,18 @@ export class MineScene extends Phaser.Scene {
    * Update loop
    */
   update(_time: number, delta: number): void {
-    if (this.isTransitioning) return;
+    try {
+      if (this.isTransitioning) return;
 
-    // IMPORTANT: Check input ONCE at start of frame
-    const interactionPressed = this.inputManager.isInteractionPressed();
-    const toolUsePressed = this.inputManager.isToolUsePressed();
+      // Safety check - ensure player exists and is valid
+      if (!this.player || !this.player.active || !this.player.body) return;
 
-    // Update combat system
-    this.combatSystem.update(delta);
+      // IMPORTANT: Check input ONCE at start of frame
+      const interactionPressed = this.inputManager.isInteractionPressed();
+      const toolUsePressed = this.inputManager.isToolUsePressed();
+
+      // Update combat system
+      this.combatSystem.update(delta);
 
     // Check ladder proximity and show prompt
     const nearLadder = this.updateLadderProximity();
@@ -555,9 +601,10 @@ export class MineScene extends Phaser.Scene {
     // Update player input (movement + actions)
     this.updatePlayerInput(toolUsePressed, usedLadder ? false : interactionPressed);
 
-    // Update enemies
+    // Update enemies (filter out destroyed ones)
+    this.enemies = this.enemies.filter(enemy => enemy.active);
     for (const enemy of this.enemies) {
-      if (enemy.isAlive()) {
+      if (enemy.active && enemy.isAlive()) {
         enemy.update(delta, this.player.x, this.player.y);
       }
     }
@@ -567,6 +614,9 @@ export class MineScene extends Phaser.Scene {
       this.player.setAlpha(Math.sin(Date.now() * 0.02) * 0.3 + 0.7);
     } else {
       this.player.setAlpha(1);
+    }
+    } catch (e) {
+      console.error('MineScene update error:', e);
     }
   }
 
@@ -588,32 +638,62 @@ export class MineScene extends Phaser.Scene {
     if (movement.x < 0) this.player.setFlipX(true);
     else if (movement.x > 0) this.player.setFlipX(false);
 
-    // Attack with space
+    // Check if near a rock for mining
+    const nearRock = this.isNearRock();
+
+    // SPACE key: Mine if near rock, otherwise attack
     if (toolUsePressed) {
-      this.performAttack();
+      if (nearRock) {
+        this.performMining();
+      } else {
+        this.performAttack();
+      }
     }
 
-    // Mine with pickaxe (E key)
+    // E key: Also mines rocks (alternative control)
     if (interactionPressed) {
       this.performMining();
     }
   }
 
   /**
+   * Check if player is near a minable rock
+   */
+  private isNearRock(): boolean {
+    const miningRange = 48;
+    for (const rock of this.rocks) {
+      // Skip destroyed or broken rocks
+      if (!rock.active || rock.isBroken()) continue;
+      const distance = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        rock.x,
+        rock.y
+      );
+      if (distance < miningRange) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Perform attack
    */
   private performAttack(): void {
-    // Calculate facing direction
-    const facingAngle = this.player.flipX ? Math.PI : 0;
+    try {
+      // Calculate facing direction
+      const facingAngle = this.player.flipX ? Math.PI : 0;
 
-    const attackData = this.combatSystem.attack(this.player.x, this.player.y, facingAngle);
+      const attackData = this.combatSystem.attack(this.player.x, this.player.y, facingAngle);
 
     if (attackData) {
       // Check for enemy hits
       const hitRadius = attackData.range;
 
       for (const enemy of this.enemies) {
-        if (!enemy.isAlive()) continue;
+        // Skip destroyed or dead enemies
+        if (!enemy.active || !enemy.isAlive()) continue;
 
         const distance = Phaser.Math.Distance.Between(
           attackData.hitboxX,
@@ -646,19 +726,27 @@ export class MineScene extends Phaser.Scene {
       // Visual feedback
       this.createAttackEffect(attackData.hitboxX, attackData.hitboxY);
     }
+    } catch (e) {
+      console.error('Attack error:', e);
+    }
   }
 
   /**
    * Perform mining
    */
   private performMining(): void {
+    try {
+      // Filter out destroyed rocks first
+      this.rocks = this.rocks.filter(rock => rock.active);
+
     // Find nearest rock in range
     const miningRange = 48;
     let nearestRock: MineRock | null = null;
     let nearestDistance = miningRange;
 
     for (const rock of this.rocks) {
-      if (rock.isBroken()) continue;
+      // Skip destroyed or broken rocks
+      if (!rock.active || rock.isBroken()) continue;
 
       const distance = Phaser.Math.Distance.Between(
         this.player.x,
@@ -695,6 +783,9 @@ export class MineScene extends Phaser.Scene {
 
       // Use energy
       this.playerStats.removeEnergy(3);
+    }
+    } catch (e) {
+      console.error('Mining error:', e);
     }
   }
 
@@ -893,11 +984,17 @@ export class MineScene extends Phaser.Scene {
   private exitMine(): void {
     console.log('Exiting mine to:', this.entranceMapId);
 
+    // Mark as transitioning (may already be set by goUp)
+    this.isTransitioning = true;
+
     // Clean up mine state
     this.mineSystem.exitMine();
+
+    // Reset input manager keys (not keyboard listeners - those belong to the scene)
     this.inputManager.reset();
 
     // Simple, direct scene switch - no fades, no delays
+    // Don't manually remove keyboard listeners - Phaser handles scene cleanup
     this.scene.start('GameScene', {
       fromMine: true,
       mapId: this.entranceMapId || 'mine',
@@ -994,12 +1091,49 @@ export class MineScene extends Phaser.Scene {
   }
 
   /**
-   * Shutdown scene
+   * Shutdown scene - called automatically by Phaser when scene is stopped
    */
   shutdown(): void {
+    console.log('MineScene shutdown called');
+
+    // Clear floor entities and physics
     this.clearFloor();
-    this.mineSystem.events.off('ladderRevealed', this.onLadderRevealed, this);
-    this.combatSystem.events.off('playerDied', this.onPlayerDied, this);
-    this.inputManager.reset();
+
+    // Clean up floor graphics
+    if (this.floorGraphics) {
+      this.floorGraphics.destroy();
+      this.floorGraphics = undefined;
+    }
+    if (this.wallBodies) {
+      this.wallBodies.clear(true, true);
+      this.wallBodies = null;
+    }
+
+    // Destroy player
+    if (this.player) {
+      this.player.destroy();
+    }
+
+    // Destroy HUD
+    if (this.mineHUD) {
+      this.mineHUD.destroy();
+    }
+
+    // Destroy ladder prompt
+    if (this.ladderPrompt) {
+      this.ladderPrompt.destroy();
+      this.ladderPrompt = undefined;
+    }
+
+    // Remove event listeners from systems (not keyboard - Phaser cleans those up automatically)
+    if (this.mineSystem) {
+      this.mineSystem.events.off('ladderRevealed', this.onLadderRevealed, this);
+    }
+    if (this.combatSystem) {
+      this.combatSystem.events.off('playerDied', this.onPlayerDied, this);
+    }
+
+    // Note: Don't remove keyboard listeners here - each scene has its own keyboard plugin
+    // and Phaser automatically cleans them up when the scene is destroyed
   }
 }

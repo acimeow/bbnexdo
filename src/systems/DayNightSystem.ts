@@ -83,6 +83,12 @@ export class DayNightSystem {
   private ambientOverlay: Phaser.GameObjects.Rectangle | null = null;
   private tintOverlay: Phaser.GameObjects.Rectangle | null = null;
 
+  // Night sky elements
+  private stars: Phaser.GameObjects.Arc[] = [];
+  private moon: Phaser.GameObjects.Container | null = null;
+  private moonPhase: number = 0; // 0-7 for 8 phases
+  private starsContainer: Phaser.GameObjects.Container | null = null;
+
   // Current lighting state
   private currentLighting: LightingConfig;
   private targetLighting: LightingConfig;
@@ -150,6 +156,9 @@ export class DayNightSystem {
 
     const { width, height } = this.scene.cameras.main;
 
+    // Create night sky elements first (below overlays)
+    this.createNightSky(width, height);
+
     // Ambient overlay (for overall darkness/brightness)
     this.ambientOverlay = this.scene.add.rectangle(
       width / 2,
@@ -175,6 +184,150 @@ export class DayNightSystem {
     this.tintOverlay.setScrollFactor(0);
     this.tintOverlay.setDepth(81);
     this.tintOverlay.setBlendMode(Phaser.BlendModes.ADD);
+  }
+
+  /**
+   * Create night sky with stars and moon
+   */
+  private createNightSky(width: number, height: number): void {
+    if (!this.scene) return;
+
+    // Create stars container
+    this.starsContainer = this.scene.add.container(0, 0);
+    this.starsContainer.setScrollFactor(0);
+    this.starsContainer.setDepth(75);
+    this.starsContainer.setAlpha(0);
+
+    // Create stars
+    const starCount = 50;
+    for (let i = 0; i < starCount; i++) {
+      const x = Phaser.Math.Between(10, width - 10);
+      const y = Phaser.Math.Between(10, height * 0.6);
+      const size = Phaser.Math.FloatBetween(0.5, 2);
+      const brightness = Phaser.Math.FloatBetween(0.3, 1);
+
+      const star = this.scene.add.circle(x, y, size, 0xffffff, brightness);
+      this.stars.push(star);
+      this.starsContainer.add(star);
+
+      // Add twinkling animation to some stars
+      if (Math.random() > 0.6) {
+        this.scene.tweens.add({
+          targets: star,
+          alpha: { from: brightness, to: brightness * 0.3 },
+          duration: Phaser.Math.Between(1000, 3000),
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay: Phaser.Math.Between(0, 2000),
+        });
+      }
+    }
+
+    // Create moon container
+    this.moon = this.scene.add.container(width - 80, 60);
+    this.moon.setScrollFactor(0);
+    this.moon.setDepth(76);
+    this.moon.setAlpha(0);
+
+    this.createMoonGraphics();
+  }
+
+  /**
+   * Create moon graphics based on current phase
+   */
+  private createMoonGraphics(): void {
+    if (!this.scene || !this.moon) return;
+
+    // Clear existing moon graphics
+    this.moon.removeAll(true);
+
+    const moonRadius = 20;
+    const moonColor = 0xfffacd;
+
+    // Base moon circle
+    const moonBase = this.scene.add.circle(0, 0, moonRadius, moonColor, 1);
+    this.moon.add(moonBase);
+
+    // Add phase shadow based on moon phase (0-7)
+    // 0 = new moon, 4 = full moon
+    if (this.moonPhase !== 4) {
+      const shadowGraphics = this.scene.add.graphics();
+
+      if (this.moonPhase < 4) {
+        // Waxing moon (shadow on left, shrinking)
+        const shadowWidth = moonRadius * 2 * (1 - this.moonPhase / 4);
+        shadowGraphics.fillStyle(0x222244, 0.95);
+        shadowGraphics.fillEllipse(-moonRadius + shadowWidth / 2, 0, shadowWidth, moonRadius * 2);
+      } else {
+        // Waning moon (shadow on right, growing)
+        const shadowWidth = moonRadius * 2 * ((this.moonPhase - 4) / 4);
+        shadowGraphics.fillStyle(0x222244, 0.95);
+        shadowGraphics.fillEllipse(moonRadius - shadowWidth / 2, 0, shadowWidth, moonRadius * 2);
+      }
+
+      this.moon.add(shadowGraphics);
+    }
+
+    // Add subtle glow
+    const glow = this.scene.add.circle(0, 0, moonRadius + 5, moonColor, 0.15);
+    this.moon.addAt(glow, 0);
+
+    // Add moon craters (subtle details)
+    const crater1 = this.scene.add.circle(-5, -3, 4, 0xe8e4c9, 0.3);
+    const crater2 = this.scene.add.circle(6, 5, 3, 0xe8e4c9, 0.25);
+    const crater3 = this.scene.add.circle(-2, 8, 2, 0xe8e4c9, 0.2);
+    this.moon.add([crater1, crater2, crater3]);
+  }
+
+  /**
+   * Update moon phase (called on day change)
+   */
+  public updateMoonPhase(day: number): void {
+    // 8 phases over 28 days (lunar cycle)
+    this.moonPhase = Math.floor((day % 28) / 3.5);
+    this.createMoonGraphics();
+  }
+
+  /**
+   * Show/hide night sky elements based on time
+   */
+  private updateNightSky(timeOfDay: TimeOfDay): void {
+    if (!this.scene) return;
+
+    const isNightTime = timeOfDay === TimeOfDay.NIGHT || timeOfDay === TimeOfDay.MIDNIGHT;
+    const isEvening = timeOfDay === TimeOfDay.EVENING;
+    const isDawn = timeOfDay === TimeOfDay.DAWN;
+
+    // Determine target alpha for stars and moon
+    let targetAlpha = 0;
+    if (isNightTime) {
+      targetAlpha = 1;
+    } else if (isEvening) {
+      targetAlpha = 0.5;
+    } else if (isDawn) {
+      targetAlpha = 0.3;
+    }
+
+    // Animate stars visibility
+    if (this.starsContainer) {
+      this.scene.tweens.add({
+        targets: this.starsContainer,
+        alpha: targetAlpha,
+        duration: 2000,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
+    // Animate moon visibility
+    if (this.moon) {
+      this.scene.tweens.add({
+        targets: this.moon,
+        alpha: targetAlpha,
+        duration: 2000,
+        ease: 'Sine.easeInOut',
+      });
+    }
   }
 
   /**
@@ -251,6 +404,9 @@ export class DayNightSystem {
     // Set target lighting for smooth transition
     this.targetLighting = baseLighting;
     this.transitionProgress = 0;
+
+    // Update night sky visibility
+    this.updateNightSky(timeOfDay);
 
     // Emit lighting change event
     this.events.emit('lightingChanged', {
@@ -451,7 +607,7 @@ export class DayNightSystem {
   /**
    * Deserialize state
    */
-  public deserialize(data: SerializedDayNightData): void {
+  public deserialize(_data: SerializedDayNightData): void {
     // Lighting will be recalculated based on time
     // This is mainly for preserving indoor state
   }
@@ -473,6 +629,19 @@ export class DayNightSystem {
       this.tintOverlay.destroy();
       this.tintOverlay = null;
     }
+
+    // Clean up night sky elements
+    if (this.starsContainer) {
+      this.starsContainer.destroy();
+      this.starsContainer = null;
+    }
+
+    if (this.moon) {
+      this.moon.destroy();
+      this.moon = null;
+    }
+
+    this.stars = [];
 
     // Remove event listeners
     if (this.timeSystem) {

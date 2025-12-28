@@ -1,54 +1,44 @@
 # bbnexdo Chronicles
 
-A browser-based game built with Phaser 3, TypeScript, and Vite.
+A farming/life simulation browser game about friendship, built with Phaser 3, TypeScript, and Vite.
 
 ## Features
 
-- **Phaser 3.80+** - Latest version of the popular HTML5 game framework
-- **TypeScript** - Type-safe game development
-- **Vite** - Lightning-fast build tool and dev server
-- **ESLint** - Code quality and consistency
-- **Responsive Canvas** - 800x600 game that scales to fit any screen
+- **Day/Night Cycle** - Real-time progression with 6 seasons (28 days each)
+- **Farming Mechanics** - Till, plant, water, grow, and harvest with crop quality system
+- **7 Explorable Regions** - Village, Nexdo City, Shelly Island, Misty Jungle, Snowman Kingdom, Underwater Kingdom, and Mine
+- **6 Mascot Characters** - Befriendable characters with unique personalities and heart events
+- **Fishing & Mining** - Mini-games with quality-based rewards
+- **Combat System** - Fight enemies in the mines with weapon progression
+- **Story Progression** - 12 collectible memory fragments and 3 distinct endings
+- **Cloud Saves** - Supabase integration for cross-device saves
+- **Debug Tools** - Built-in debug console and performance monitoring
 
-## Project Structure
+## Tech Stack
 
-```
-bbnexdo-chronicles/
-├── index.html              # Entry HTML file
-├── package.json            # Dependencies and scripts
-├── tsconfig.json           # TypeScript configuration
-├── vite.config.ts          # Vite configuration
-├── src/
-│   ├── main.ts            # Game initialization
-│   ├── config.ts          # Game configuration
-│   ├── scenes/            # Game scenes
-│   │   ├── BootScene.ts   # Initial loading scene
-│   │   ├── PreloadScene.ts # Asset loading scene
-│   │   ├── MenuScene.ts   # Main menu
-│   │   └── GameScene.ts   # Main gameplay
-│   ├── entities/          # Game entities (future)
-│   ├── systems/           # Game systems (future)
-│   ├── ui/                # UI components (future)
-│   └── data/              # Game data (future)
-└── public/
-    └── assets/            # Game assets
-        ├── sprites/       # Sprite images
-        ├── tiles/         # Tileset images
-        ├── audio/         # Audio files
-        └── ui/            # UI assets
-```
+- **Phaser 3.80+** - HTML5 game framework
+- **TypeScript** - Type-safe development
+- **Vite** - Fast build tool and dev server
+- **Supabase** - Authentication and cloud storage
+- **Vitest** - Testing framework
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 18+ and npm
+- Node.js 18+
+- npm
 
 ### Installation
 
 ```bash
 # Install dependencies
 npm install
+
+# Copy environment variables
+cp .env.example .env
+
+# Fill in your Supabase credentials in .env (optional - game works offline)
 ```
 
 ### Development
@@ -58,57 +48,84 @@ npm install
 npm run dev
 ```
 
-The game will open automatically at `http://localhost:3000`
+Open http://localhost:3000 in your browser.
 
-### Build
+### Building
 
 ```bash
 # Build for production
 npm run build
+
+# Preview production build
+npm run preview
 ```
 
-### Preview Production Build
+### Testing
 
 ```bash
-# Preview the production build
-npm run preview
+# Run tests in watch mode
+npm test
+
+# Run tests once
+npm run test:run
+
+# Open test UI
+npm run test:ui
+
+# Generate coverage report
+npm run test:coverage
 ```
 
 ### Linting
 
 ```bash
-# Run ESLint
 npm run lint
 ```
 
-## Game Scenes
-
-1. **BootScene** - Shows an animated loading bar while initializing the game
-2. **PreloadScene** - Loads all game assets with progress indicator
-3. **MenuScene** - Main menu with "New Game" and "Continue" buttons
-4. **GameScene** - Main gameplay scene with basic mechanics
-
 ## Controls
 
-- **Arrow Keys** - Move the player
-- **ESC** - Return to main menu (from game scene)
+- **WASD / Arrow Keys** - Move
+- **Space** - Use tool
+- **E** - Interact
+- **1-6** - Select tool
+- **Tab / I** - Inventory
+- **M** - Fast travel map
+- **Enter** - Confirm action
+- **~** - Debug console (development)
 
-## Development Notes
+## Environment Variables
 
-- Placeholder assets are generated programmatically as colored rectangles
-- The game uses localStorage for save data (Continue feature)
-- Camera follows the player with smooth interpolation
-- Includes particle effects and animations
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `VITE_SUPABASE_URL` | Supabase project URL | No* |
+| `VITE_SUPABASE_ANON_KEY` | Supabase anonymous key | No* |
 
-## Future Enhancements
+*The game works fully offline without Supabase - saves will use localStorage only.
 
-- Add actual game assets (sprites, tiles, audio)
-- Implement game entities and systems
-- Add more gameplay mechanics
-- Create additional scenes and levels
-- Implement sound effects and music
-- Add mobile touch controls
+## Project Structure
+
+```
+src/
+  auth/         # Authentication (Supabase)
+  data/         # Game data (items, crops, maps, mascots, etc.)
+  entities/     # Game objects (Player, Crop, MemoryFragment, etc.)
+  scenes/       # Phaser scenes (Boot, Game, Mine, Ending, etc.)
+  systems/      # Game systems (Time, Farming, Combat, Story, etc.)
+  ui/           # UI components (HUD, Shop, Dialogue, etc.)
+  utils/        # Utilities (Debug, Performance, ObjectPool, etc.)
+```
+
+## Deployment
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions.
+
+### Quick Deploy to Vercel
+
+1. Push code to GitHub
+2. Import project in Vercel
+3. Add environment variables (optional)
+4. Deploy
 
 ## License
 
-MIT
+All rights reserved.
